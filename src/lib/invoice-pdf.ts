@@ -6,6 +6,7 @@ import { toNumber } from "./erp-calculations";
 import { formatCurrency, formatUsDate } from "./format";
 import {
   buildInvoiceLineItems,
+  getInvoiceDiscountLabel,
   getInvoiceRecipient,
   type InvoiceDocument,
 } from "./invoice-document";
@@ -193,11 +194,20 @@ export async function buildInvoicePdf(invoice: InvoiceDocument) {
     // Totals
     const totalsTop = y + 20;
     const tax = toNumber(invoice.tax);
+    const discount = toNumber(invoice.discount);
     const taxLabel = tax > 0 ? "Tax (NJ 6.625%)" : "Tax";
-    [
+    const totalsRows: [string, string][] = [
       ["Subtotal", formatCurrency(toNumber(invoice.subtotal))],
-      [taxLabel, formatCurrency(tax)],
-    ].forEach(([label, value], index) => {
+    ];
+    if (discount > 0) {
+      totalsRows.push([
+        getInvoiceDiscountLabel(invoice),
+        `-${formatCurrency(discount)}`,
+      ]);
+    }
+    totalsRows.push([taxLabel, formatCurrency(tax)]);
+    const totalsOffset = (totalsRows.length - 2) * 16;
+    totalsRows.forEach(([label, value], index) => {
       doc
         .fontSize(7.5)
         .fillColor(COLORS.muted)
@@ -207,8 +217,8 @@ export async function buildInvoicePdf(invoice: InvoiceDocument) {
         .text(value, 504, totalsTop + index * 16, { width: 60, align: "right" });
     });
     doc
-      .moveTo(414, totalsTop + 38)
-      .lineTo(564, totalsTop + 38)
+      .moveTo(414, totalsTop + totalsOffset + 38)
+      .lineTo(564, totalsTop + totalsOffset + 38)
       .lineWidth(1.2)
       .strokeColor(COLORS.ink)
       .stroke();
@@ -216,14 +226,14 @@ export async function buildInvoicePdf(invoice: InvoiceDocument) {
     doc
       .fontSize(9.5)
       .fillColor(COLORS.ink)
-      .text("Total", 414, totalsTop + 46)
-      .text(formatCurrency(toNumber(invoice.total)), 474, totalsTop + 46, {
+      .text("Total", 414, totalsTop + totalsOffset + 46)
+      .text(formatCurrency(toNumber(invoice.total)), 474, totalsTop + totalsOffset + 46, {
         width: 90,
         align: "right",
       });
 
     // Payment instructions
-    const paymentY = Math.max(totalsTop + 110, 580);
+    const paymentY = Math.max(totalsTop + totalsOffset + 110, 580);
     strongRule(paymentY - 12);
     doc
       .fontSize(6)

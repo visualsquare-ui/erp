@@ -17,9 +17,68 @@ describe("calculateInvoiceDraft", () => {
       ]),
     ).toEqual({
       subtotal: 2050,
+      discount: 0,
       tax: 13.25,
       total: 2063.25,
     });
+  });
+
+  it("applies a percent discount before tax", () => {
+    expect(
+      calculateInvoiceDraft(
+        [
+          { quantity: 1, unitPrice: 800, isTaxable: false, taxRate: 0 },
+          { quantity: 2, unitPrice: 100, isTaxable: true, taxRate: 0.06625 },
+        ],
+        { type: "percent", value: 10 },
+      ),
+    ).toEqual({
+      subtotal: 1000,
+      discount: 100,
+      tax: 11.93,
+      total: 911.93,
+    });
+  });
+
+  it("applies a dollar discount before tax", () => {
+    expect(
+      calculateInvoiceDraft(
+        [{ quantity: 1, unitPrice: 500, isTaxable: true, taxRate: 0.06625 }],
+        { type: "amount", value: 50 },
+      ),
+    ).toEqual({
+      subtotal: 500,
+      discount: 50,
+      tax: 29.81,
+      total: 479.81,
+    });
+  });
+
+  it("never discounts more than the subtotal", () => {
+    expect(
+      calculateInvoiceDraft(
+        [{ quantity: 1, unitPrice: 200, isTaxable: false, taxRate: 0 }],
+        { type: "amount", value: 500 },
+      ),
+    ).toEqual({ subtotal: 200, discount: 200, tax: 0, total: 0 });
+
+    expect(
+      calculateInvoiceDraft(
+        [{ quantity: 1, unitPrice: 200, isTaxable: false, taxRate: 0 }],
+        { type: "percent", value: 150 },
+      ),
+    ).toEqual({ subtotal: 200, discount: 200, tax: 0, total: 0 });
+  });
+
+  it("ignores a discount with no type or a non-positive value", () => {
+    const lines = [
+      { quantity: 1, unitPrice: 100, isTaxable: false, taxRate: 0 },
+    ];
+
+    expect(calculateInvoiceDraft(lines, { type: null, value: 10 }).discount).toBe(0);
+    expect(
+      calculateInvoiceDraft(lines, { type: "percent", value: -5 }).discount,
+    ).toBe(0);
   });
 });
 

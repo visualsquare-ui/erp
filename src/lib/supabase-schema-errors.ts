@@ -28,3 +28,11 @@ export function getVendorBillSchemaHint(message: string) {
 
   return "";
 }
+
+export function getInvoiceDiscountSchemaHint(message: string) {
+  if (message.includes("discount") && message.includes("schema cache")) {
+    return " Supabase SQL Editor에서 supabase/migrations/202612020001_invoice_discount.sql 을 실행한 뒤, 잠시 후 다시 저장해 주세요.";
+  }
+
+  return "";
+}

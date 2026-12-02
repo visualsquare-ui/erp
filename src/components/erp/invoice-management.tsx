@@ -26,10 +26,19 @@ import { EmptyState } from "@/components/erp/empty-state";
 import { ListActionButton } from "@/components/erp/list-action-button";
 import { StatusBadge } from "@/components/erp/status-badge";
 import { buildPurchaseOrderDisplayNumbers } from "@/lib/document-numbering";
-import { toNumber } from "@/lib/erp-calculations";
+import {
+  calculateInvoiceDraft,
+  normalizeDiscountType,
+  toNumber,
+  type DiscountType,
+} from "@/lib/erp-calculations";
 import { formatCurrency, formatUsDate } from "@/lib/format";
 import { getInvoiceClientOptions } from "@/lib/invoice-client-options";
-import { buildInvoiceLineItems, getInvoiceRecipient } from "@/lib/invoice-document";
+import {
+  buildInvoiceLineItems,
+  getInvoiceDiscountLabel,
+  getInvoiceRecipient,
+} from "@/lib/invoice-document";
 import {
   buildInvoiceItemsFromPurchaseOrder,
   type InvoiceLineDraft,
@@ -38,7 +47,11 @@ import {
   buildPaymentMemoNote,
   getPaymentInstructions,
 } from "@/lib/payment-instructions";
-import { NJ_SALES_TAX_RATE_INPUT } from "@/lib/sales-tax";
+import {
+  NJ_SALES_TAX_PERCENT_INPUT,
+  percentInputToTaxRate,
+  taxRateToPercentInput,
+} from "@/lib/sales-tax";
 import type {
   BankAccountRow,
   ClientRow,
@@ -81,7 +94,7 @@ function createManualInvoiceItem(): InvoiceFormItem {
     quantity: "1",
     unitPrice: "",
     isTaxable: false,
-    taxRate: NJ_SALES_TAX_RATE_INPUT,
+    taxRate: NJ_SALES_TAX_PERCENT_INPUT,
   };
 }
 
@@ -93,7 +106,7 @@ function invoiceDraftToFormItem(item: InvoiceLineDraft): InvoiceFormItem {
     quantity: String(item.quantity),
     unitPrice: String(item.unitPrice),
     isTaxable: false,
-    taxRate: NJ_SALES_TAX_RATE_INPUT,
+    taxRate: NJ_SALES_TAX_PERCENT_INPUT,
   };
 }
 
@@ -109,7 +122,7 @@ function buildItemsFromInvoice(invoice: InvoiceWithItems): InvoiceFormItem[] {
     quantity: String(item.quantity),
     unitPrice: String(item.unit_price),
     isTaxable: item.is_taxable,
-    taxRate: String(item.tax_rate),
+    taxRate: taxRateToPercentInput(toNumber(item.tax_rate)),
   }));
 }
 
@@ -274,19 +287,23 @@ function InvoiceForm({
   );
   const poDisplayNumbers = buildPurchaseOrderDisplayNumbers(purchaseOrders);
   const clientOptions = getInvoiceClientOptions(clients);
-  const subtotal = items.reduce(
-    (sum, item) => sum + toNumber(item.quantity) * toNumber(item.unitPrice),
-    0,
+  const [discountType, setDiscountType] = useState<DiscountType>(
+    normalizeDiscountType(invoice?.discount_type) ?? "percent",
   );
-  const tax = items.reduce((sum, item) => {
-    if (!item.isTaxable) {
-      return sum;
-    }
-
-    return (
-      sum + toNumber(item.quantity) * toNumber(item.unitPrice) * toNumber(item.taxRate)
-    );
-  }, 0);
+  const [discountValue, setDiscountValue] = useState(
+    invoice && toNumber(invoice.discount_value) > 0
+      ? String(toNumber(invoice.discount_value))
+      : "",
+  );
+  const { subtotal, discount, tax, total } = calculateInvoiceDraft(
+    items.map((item) => ({
+      quantity: toNumber(item.quantity),
+      unitPrice: toNumber(item.unitPrice),
+      isTaxable: item.isTaxable,
+      taxRate: percentInputToTaxRate(toNumber(item.taxRate)),
+    })),
+    { type: discountType, value: toNumber(discountValue) },
+  );
 
   async function submit(formData: FormData) {
     if (mode === "edit") {
@@ -388,6 +405,8 @@ function InvoiceForm({
           />
         </>
       ) : null}
+      <input type="hidden" name="discount_type" value={discountType} />
+      <input type="hidden" name="discount_value" value={discountValue} />
       <input
         type="hidden"
         name="invoice_items_json"
@@ -399,7 +418,7 @@ function InvoiceForm({
             quantity: toNumber(item.quantity) || 1,
             unitPrice: toNumber(item.unitPrice),
             isTaxable: item.isTaxable,
-            taxRate: toNumber(item.taxRate),
+            taxRate: percentInputToTaxRate(toNumber(item.taxRate)),
           })),
         )}
       />
@@ -532,7 +551,7 @@ function InvoiceForm({
               <span>Qty</span>
               <span>Unit</span>
               <span title="체크하면 NJ Sales Tax 6.625%가 부과됩니다">Taxable</span>
-              <span>Tax Rate</span>
+              <span>Tax Rate (%)</span>
               <span className="text-right">Total</span>
               <span />
             </div>
@@ -588,17 +607,24 @@ function InvoiceForm({
                         }
                       />
                     </label>
-                    <input
-                      className="ui-input min-h-8 border-transparent px-2 text-sm tabular-nums hover:border-[var(--border)] focus-visible:border-[var(--coral)]"
-                      value={lineItem.taxRate}
-                      type="number"
-                      step="0.00001"
-                      min="0"
-                      inputMode="decimal"
-                      onChange={(event) =>
-                        updateItem(index, "taxRate", event.target.value)
-                      }
-                    />
+                    <div className="relative">
+                      <input
+                        className="ui-input min-h-8 border-transparent px-2 text-sm tabular-nums hover:border-[var(--border)] focus-visible:border-[var(--coral)] w-full pr-6"
+                        aria-label="Tax rate (%)"
+                        value={lineItem.taxRate}
+                        type="number"
+                        step="0.001"
+                        min="0"
+                        max="100"
+                        inputMode="decimal"
+                        onChange={(event) =>
+                          updateItem(index, "taxRate", event.target.value)
+                        }
+                      />
+                      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-sm text-[var(--muted)]">
+                        %
+                      </span>
+                    </div>
                     <p className="text-right text-sm font-semibold tabular-nums">
                       {formatCurrency(lineTotal)}
                     </p>
@@ -619,13 +645,52 @@ function InvoiceForm({
                   <span className="text-[var(--muted)]">Subtotal</span>
                   <strong>{formatCurrency(subtotal)}</strong>
                 </p>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[var(--muted)]">Discount</span>
+                  <div className="flex items-center gap-1">
+                    <select
+                      className="ui-input min-h-7 w-14 px-1 py-0 text-sm"
+                      aria-label="Discount type"
+                      value={discountType}
+                      onChange={(event) =>
+                        setDiscountType(event.target.value as DiscountType)
+                      }
+                    >
+                      <option value="percent">%</option>
+                      <option value="amount">$</option>
+                    </select>
+                    <input
+                      className="ui-input min-h-7 w-20 px-2 py-0 text-right text-sm tabular-nums"
+                      aria-label="Discount"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max={discountType === "percent" ? 100 : undefined}
+                      inputMode="decimal"
+                      placeholder="0"
+                      value={discountValue}
+                      onChange={(event) => setDiscountValue(event.target.value)}
+                    />
+                  </div>
+                </div>
+                {discount > 0 ? (
+                  <p className="flex justify-between gap-3">
+                    <span className="text-[var(--muted)]">
+                      {getInvoiceDiscountLabel({
+                        discount_type: discountType,
+                        discount_value: discountValue,
+                      })}
+                    </span>
+                    <strong>-{formatCurrency(discount)}</strong>
+                  </p>
+                ) : null}
                 <p className="flex justify-between gap-3">
                   <span className="text-[var(--muted)]">Tax</span>
                   <strong>{formatCurrency(tax)}</strong>
                 </p>
                 <p className="flex justify-between gap-3 border-t border-[var(--border)] pt-1">
                   <span>Total</span>
-                  <strong>{formatCurrency(subtotal + tax)}</strong>
+                  <strong>{formatCurrency(total)}</strong>
                 </p>
               </div>
             </div>
@@ -706,6 +771,14 @@ function InvoiceRowCard({
             <span className="text-[var(--muted)]">Subtotal</span>
             <strong>{formatCurrency(toNumber(invoice.subtotal))}</strong>
           </p>
+          {toNumber(invoice.discount) > 0 ? (
+            <p className="flex justify-between gap-3">
+              <span className="text-[var(--muted)]">
+                {getInvoiceDiscountLabel(invoice)}
+              </span>
+              <strong>-{formatCurrency(toNumber(invoice.discount))}</strong>
+            </p>
+          ) : null}
           <p className="flex justify-between gap-3">
             <span className="text-[var(--muted)]">Tax</span>
             <strong>{formatCurrency(toNumber(invoice.tax))}</strong>
@@ -1119,6 +1192,16 @@ function InvoicePreviewModal({
                       {formatCurrency(toNumber(invoice.subtotal))}
                     </dd>
                   </div>
+                  {toNumber(invoice.discount) > 0 ? (
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[var(--muted)]">
+                        {getInvoiceDiscountLabel(invoice)}
+                      </dt>
+                      <dd className="font-semibold">
+                        -{formatCurrency(toNumber(invoice.discount))}
+                      </dd>
+                    </div>
+                  ) : null}
                   <div className="flex justify-between gap-4">
                     <dt className="text-[var(--muted)]">Tax</dt>
                     <dd className="font-semibold">

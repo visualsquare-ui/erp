@@ -174,3 +174,13 @@ export function buildInvoiceEmailText(invoice: InvoiceDocument) {
     "Visual Square LLC · 260 Broad Ave #121, Palisades Park, NJ 07650",
   ].join("\n");
 }
+
+export function getInvoiceDiscountLabel(
+  invoice: Pick<InvoiceRow, "discount_type" | "discount_value">,
+) {
+  if (invoice.discount_type === "percent") {
+    return `Discount (${toNumber(invoice.discount_value)}%)`;
+  }
+
+  return "Discount";
+}

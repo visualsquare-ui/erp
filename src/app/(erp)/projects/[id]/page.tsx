@@ -294,13 +294,13 @@ export default async function ProjectDetailPage({
               <input name="is_taxable" type="checkbox" className="h-4 w-4" />
               Taxable
             </label>
-            <Field label="Tax Rate">
+            <Field label="Tax Rate (%)">
               <input
                 className="ui-input"
                 name="tax_rate"
                 type="number"
-                step="0.00001"
-                placeholder="0.06625…"
+                step="0.001"
+                placeholder="6.625…"
                 inputMode="decimal"
               />
             </Field>

@@ -23,7 +23,11 @@ import {
 } from "@/lib/estimate-document";
 import { formatCurrency, formatUsDate } from "@/lib/format";
 import { getInvoiceClientOptions } from "@/lib/invoice-client-options";
-import { NJ_SALES_TAX_RATE_INPUT } from "@/lib/sales-tax";
+import {
+  NJ_SALES_TAX_PERCENT_INPUT,
+  percentInputToTaxRate,
+  taxRateToPercentInput,
+} from "@/lib/sales-tax";
 import type {
   ClientRow,
   EstimateItemRow,
@@ -75,7 +79,7 @@ function createEmptyItem(): EstimateFormItem {
     quantity: "1",
     unitPrice: "",
     isTaxable: false,
-    taxRate: NJ_SALES_TAX_RATE_INPUT,
+    taxRate: NJ_SALES_TAX_PERCENT_INPUT,
   };
 }
 
@@ -91,7 +95,9 @@ function buildItemsFromEstimate(estimate: EstimateWithItems): EstimateFormItem[]
     quantity: String(line.quantity),
     unitPrice: String(line.unitPrice),
     isTaxable: line.isTaxable,
-    taxRate: String(line.taxRate || NJ_SALES_TAX_RATE_INPUT),
+    taxRate: line.taxRate
+      ? taxRateToPercentInput(line.taxRate)
+      : NJ_SALES_TAX_PERCENT_INPUT,
   }));
 }
 
@@ -250,7 +256,7 @@ function EstimateForm({
     }
 
     return (
-      sum + toNumber(item.quantity) * toNumber(item.unitPrice) * toNumber(item.taxRate)
+      sum + toNumber(item.quantity) * toNumber(item.unitPrice) * percentInputToTaxRate(toNumber(item.taxRate))
     );
   }, 0);
 
@@ -335,7 +341,7 @@ function EstimateForm({
             quantity: toNumber(item.quantity) || 1,
             unitPrice: toNumber(item.unitPrice),
             isTaxable: item.isTaxable,
-            taxRate: toNumber(item.taxRate),
+            taxRate: percentInputToTaxRate(toNumber(item.taxRate)),
           })),
         )}
       />
@@ -442,7 +448,7 @@ function EstimateForm({
               <span>Qty</span>
               <span>Unit</span>
               <span title="체크하면 NJ Sales Tax 6.625%가 부과됩니다">Taxable</span>
-              <span>Tax Rate</span>
+              <span>Tax Rate (%)</span>
               <span className="text-right">Total</span>
               <span />
             </div>
@@ -500,17 +506,24 @@ function EstimateForm({
                         }
                       />
                     </label>
-                    <input
-                      className="ui-input min-h-8 border-transparent px-2 text-sm tabular-nums hover:border-[var(--border)] focus-visible:border-[var(--coral)]"
-                      value={lineItem.taxRate}
-                      type="number"
-                      step="0.00001"
-                      min="0"
-                      inputMode="decimal"
-                      onChange={(event) =>
-                        updateItem(index, "taxRate", event.target.value)
-                      }
-                    />
+                    <div className="relative">
+                      <input
+                        className="ui-input min-h-8 border-transparent px-2 text-sm tabular-nums hover:border-[var(--border)] focus-visible:border-[var(--coral)] w-full pr-6"
+                        aria-label="Tax rate (%)"
+                        value={lineItem.taxRate}
+                        type="number"
+                        step="0.001"
+                        min="0"
+                        max="100"
+                        inputMode="decimal"
+                        onChange={(event) =>
+                          updateItem(index, "taxRate", event.target.value)
+                        }
+                      />
+                      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-sm text-[var(--muted)]">
+                        %
+                      </span>
+                    </div>
                     <p className="min-h-8 pt-1.5 text-right text-sm font-semibold tabular-nums">
                       {formatCurrency(lineTotal)}
                     </p>

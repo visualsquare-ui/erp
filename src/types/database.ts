@@ -152,6 +152,9 @@ export type InvoiceRow = {
   due_date: string;
   status: InvoiceStatus;
   subtotal: string | number;
+  discount_type?: "percent" | "amount" | null;
+  discount_value?: string | number;
+  discount?: string | number;
   tax: string | number;
   total: string | number;
   paid_amount: string | number;

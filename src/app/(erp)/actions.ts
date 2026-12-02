@@ -9,6 +9,7 @@ import {
 } from "@/lib/accounting";
 import {
   calculateInvoiceDraft,
+  normalizeDiscountType,
   isExtraRevision,
   roundMoney,
   toNumber,
@@ -32,7 +33,9 @@ import {
   findExistingClientForLead,
 } from "@/lib/marketing-leads";
 import type { ProjectType } from "@/lib/project-rules";
+import { percentInputToTaxRate } from "@/lib/sales-tax";
 import {
+  getInvoiceDiscountSchemaHint,
   getInvoiceItemSchemaHint,
   getVendorBillSchemaHint,
 } from "@/lib/supabase-schema-errors";
@@ -47,6 +50,13 @@ function text(formData: FormData, key: string): string | null {
 
 function money(formData: FormData, key: string): number {
   return toNumber(text(formData, key));
+}
+
+function parseInvoiceDiscount(formData: FormData) {
+  const type = normalizeDiscountType(text(formData, "discount_type"));
+  const value = Math.max(money(formData, "discount_value"), 0);
+
+  return type && value > 0 ? { type, value } : { type: null, value: 0 };
 }
 
 function checkbox(formData: FormData, key: string): boolean {
@@ -121,7 +131,7 @@ function parseInvoiceItems(formData: FormData): InvoiceItemInput[] {
         quantity: toNumber(text(formData, "quantity")) || 1,
         unitPrice: money(formData, "unit_price"),
         isTaxable: checkbox(formData, "is_taxable"),
-        taxRate: toNumber(text(formData, "tax_rate")),
+        taxRate: percentInputToTaxRate(toNumber(text(formData, "tax_rate"))),
       },
     ];
   }
@@ -1033,6 +1043,7 @@ export async function createInvoiceAction(formData: FormData) {
   const issueDate = text(formData, "issue_date") ?? todayIso();
   const terms = (text(formData, "terms") ?? "net_30") as PaymentTerms;
   const invoiceItems = parseInvoiceItems(formData);
+  const discountInput = parseInvoiceDiscount(formData);
   const draft = calculateInvoiceDraft(
     invoiceItems.map((item) => ({
       quantity: item.quantity,
@@ -1040,6 +1051,7 @@ export async function createInvoiceAction(formData: FormData) {
       isTaxable: item.isTaxable,
       taxRate: item.taxRate,
     })),
+    discountInput,
   );
   const { supabase } = await getAuthedSupabase(returnPath);
   const { count } = await supabase
@@ -1060,6 +1072,9 @@ export async function createInvoiceAction(formData: FormData) {
       due_date: text(formData, "due_date") ?? addPaymentTermDays(issueDate, terms),
       status: text(formData, "status") ?? "draft",
       subtotal: draft.subtotal,
+      discount_type: discountInput.type,
+      discount_value: discountInput.value,
+      discount: draft.discount,
       tax: draft.tax,
       total: draft.total,
       paid_amount: money(formData, "paid_amount"),
@@ -1069,7 +1084,11 @@ export async function createInvoiceAction(formData: FormData) {
     .single();
 
   if (invoiceError) {
-    throw new Error(`Invoice 저장 실패: ${invoiceError.message}`);
+    throw new Error(
+      `Invoice 저장 실패: ${invoiceError.message}${getInvoiceDiscountSchemaHint(
+        invoiceError.message,
+      )}`,
+    );
   }
 
   if (data?.id) {
@@ -1110,6 +1129,7 @@ export async function updateInvoiceAction(formData: FormData) {
   const issueDate = text(formData, "issue_date") ?? todayIso();
   const terms = (text(formData, "terms") ?? "net_30") as PaymentTerms;
   const invoiceItems = parseInvoiceItems(formData);
+  const discountInput = parseInvoiceDiscount(formData);
   const draft = calculateInvoiceDraft(
     invoiceItems.map((item) => ({
       quantity: item.quantity,
@@ -1117,6 +1137,7 @@ export async function updateInvoiceAction(formData: FormData) {
       isTaxable: item.isTaxable,
       taxRate: item.taxRate,
     })),
+    discountInput,
   );
 
   if (!invoiceId) {
@@ -1136,6 +1157,9 @@ export async function updateInvoiceAction(formData: FormData) {
         text(formData, "due_date") ?? addPaymentTermDays(issueDate, terms),
       status: text(formData, "status") ?? "draft",
       subtotal: draft.subtotal,
+      discount_type: discountInput.type,
+      discount_value: discountInput.value,
+      discount: draft.discount,
       tax: draft.tax,
       total: draft.total,
       paid_amount: money(formData, "paid_amount"),
@@ -1144,7 +1168,11 @@ export async function updateInvoiceAction(formData: FormData) {
     .eq("id", invoiceId);
 
   if (invoiceError) {
-    throw new Error(`Invoice 수정 실패: ${invoiceError.message}`);
+    throw new Error(
+      `Invoice 수정 실패: ${invoiceError.message}${getInvoiceDiscountSchemaHint(
+        invoiceError.message,
+      )}`,
+    );
   }
 
   const { error: deleteItemsError } = await supabase
