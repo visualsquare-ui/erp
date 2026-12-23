@@ -86,6 +86,16 @@ export function getOutreachStage(item: StageInput): OutreachStage {
   return item.first_sent_at ? "sent" : "ready";
 }
 
+/** When a firm last moved: we wrote, they opened a design, or they answered. */
+export const getLastActivity = (
+  item: Pick<OutreachStats, "last_sent_at" | "last_view_at" | "last_reply_at">,
+) =>
+  Math.max(
+    time(item.last_sent_at),
+    time(item.last_view_at),
+    time(item.last_reply_at),
+  );
+
 export type OutreachTask = { label: string; urgent: boolean };
 
 /** What someone has to do now. Null means the next move is not ours yet. */

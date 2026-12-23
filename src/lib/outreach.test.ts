@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_OUTREACH_STATS,
   getFollowUpDate,
+  getLastActivity,
   getOutreachStage,
   getOutreachTask,
   parseIncomingMessage,
@@ -60,6 +61,15 @@ describe("stage and next task", () => {
     expect(
       getOutreachTask({ ...sent, sent_count: 2 }, new Date("2027-01-20"))?.label,
     ).toBe("거절이나 보류로 정리");
+  });
+
+  it("puts the firm that moved last first, whether we wrote or they looked", () => {
+    const opened = { ...sent, last_view_at: "2026-12-24T09:00:00Z" };
+    const sentLater = { ...sent, last_sent_at: "2026-12-23T19:00:00Z" };
+    const order = [base, sent, sentLater, opened].sort(
+      (a, b) => getLastActivity(b) - getLastActivity(a),
+    );
+    expect(order).toEqual([opened, sentLater, sent, base]);
   });
 
   it("asks for an answer only until we have answered", () => {

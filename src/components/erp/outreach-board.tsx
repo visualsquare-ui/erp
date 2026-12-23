@@ -10,6 +10,7 @@ import {
 } from "@/app/(erp)/actions";
 import {
   getFollowUpDate,
+  getLastActivity,
   getOutreachStage,
   getOutreachTask,
   type OutreachEventRow,
@@ -93,11 +94,17 @@ export function OutreachBoard({
     },
     {
       label: "답을 기다리는 중",
-      rows: shown.filter((row) => !row.task && !row.item.outcome),
+      rows: shown
+        .filter((row) => !row.task && !row.item.outcome)
+        .sort((a, b) => getLastActivity(b.item) - getLastActivity(a.item)),
     },
     {
       label: "보류와 종료",
-      rows: shown.filter((row) => !row.task && row.item.outcome),
+      rows: shown
+        .filter((row) => !row.task && row.item.outcome)
+        .sort((a, b) =>
+          (b.item.outcome_at ?? "").localeCompare(a.item.outcome_at ?? ""),
+        ),
     },
   ].filter((group) => group.rows.length > 0);
   const filters = [
