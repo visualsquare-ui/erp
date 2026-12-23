@@ -12,8 +12,8 @@ const readThread = new Function(
 ) => { slug: string; direction: string; text: string }[];
 
 const proposals = [
-  { slug: "pico-1", email: "DPico@PicoLawLLC.com", firm_name: "Pico Law" },
-  { slug: "roth-1", email: "andy@gmail.com", firm_name: "Roth, LLC" },
+  { slug: "pico-1", email: "DPico@PicoLawLLC.com", firm_name: "Pico Law", website: "picolawllc.com" },
+  { slug: "roth-1", email: "andy@gmail.com", firm_name: "Roth, LLC", website: "rothlaw.com" },
 ];
 const decode = (data: string) => Buffer.from(data, "base64url").toString();
 const mail = (
@@ -51,6 +51,7 @@ describe("Gmail script", () => {
     expect(run(mail("m3", ["INBOX"], "a@b.com", "No thanks: Roth, LLC", "x"))[0].slug).toBe("roth-1");
     expect(run(mail("m4", ["INBOX"], "Andy <andy@gmail.com>", "Hi", "x"))[0].slug).toBe("roth-1");
     expect(run(mail("m5", ["INBOX"], "staff@picolawllc.com", "Hi", "x"))[0].slug).toBe("pico-1");
+    expect(run(mail("m9", ["INBOX"], "office@rothlaw.com", "Hi", "x"))[0].slug).toBe("roth-1");
   });
 
   it("leaves unrelated mail, drafts and strangers on Gmail alone", () => {

@@ -217,7 +217,8 @@ export function toOutreachEvent(message: IncomingMessage) {
   if (message.direction === "out")
     return { ...base, kind: "sent" as const, snippet: null, declined: false };
 
-  if (/mailer-daemon|postmaster@/i.test(message.from))
+  const sender = (message.from.match(/<([^>]+)>/)?.[1] ?? message.from).trim();
+  if (/^(mailer-daemon|postmaster)@/i.test(sender))
     return /delay|incomplete/i.test(message.subject)
       ? null
       : { ...base, kind: "bounce" as const, snippet: null, declined: false };

@@ -44,7 +44,7 @@ export async function GET(request: Request) {
 
   const { data, error } = await createServiceClient()
     .from("outreach_proposals")
-    .select("slug, email, firm_name")
+    .select("slug, email, firm_name, website")
     .not("slug", "is", null);
 
   if (error) return fail("Outreach list failed.", error);

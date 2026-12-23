@@ -121,6 +121,9 @@ describe("mail", () => {
       toOutreachEvent({ ...message, from, subject: "Delivery Status Notification (Delay)" }),
     ).toBeNull();
     expect(
+      toOutreachEvent({ ...message, from: "mailer-daemon <pat@b.com>" })?.kind,
+    ).toBe("reply");
+    expect(
       toOutreachEvent({ ...message, auto: true, text: "Out of office" })?.kind,
     ).toBe("auto_reply");
   });

@@ -45,8 +45,6 @@ function decode_(data) {
 
 // --- Below: no Google services, covered by outreach-gmail.test.ts in the ERP repo ---
 
-const SHARED_MAIL = /^(gmail|googlemail|yahoo|aol|outlook|hotmail|live|icloud|me|msn|comcast|verizon|optonline)\./;
-
 function readThread(messages, proposals, decode) {
   const kept = messages.filter(m => !(m.labelIds || []).some(l => l === 'DRAFT' || l === 'SPAM' || l === 'TRASH'));
   const read = kept.map(m => {
@@ -82,11 +80,11 @@ function threadSlug(read, proposals) {
     const hit = proposals.find(p => ['design for ', 'no thanks: '].some(s => subject.endsWith(s + p.firm_name.toLowerCase())));
     if (hit) return hit.slug;
   }
-  // 3. New email from the person we wrote to, or from the same office.
+  // 3. New email from the person we wrote to, or from the office's own website domain.
   for (const r of read) if (!r.out) {
     const from = address(r.header('from')), domain = from.split('@')[1] || '';
     const hit = proposals.find(p => p.email && address(p.email) === from) ||
-      (!SHARED_MAIL.test(domain) && proposals.find(p => p.email && address(p.email).split('@')[1] === domain));
+      proposals.find(p => p.website && p.website.toLowerCase().replace(/^www\./, '') === domain);
     if (hit) return hit.slug;
   }
   return null;
