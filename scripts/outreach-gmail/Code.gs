@@ -14,8 +14,8 @@ function install() {
 function sync() { run_('newer_than:3d'); }
 
 // Gmail limits how much mail a script may read per minute, so each run reads only
-// threads that changed since the last one (MARK), 100 at a time.
-const BATCH = 100, MAX_BATCHES = 4;
+// threads that changed since the last one (MARK), 30 at a time.
+const BATCH = 30, MAX_BATCHES = 5;
 
 function run_(query) {
   const properties = PropertiesService.getScriptProperties();
