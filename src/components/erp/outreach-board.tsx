@@ -54,6 +54,12 @@ const day = (value: string | null) => (value ? date.format(new Date(value)) : "-
 const proposalUrl = (slug: string, design = "") =>
   `https://visualsquare.com/proposals/${slug}${design ? `/${design}/index.html` : ""}?me=1`;
 
+/** Opens the draft or the conversation with this office in the hello@ mailbox. */
+const gmailUrl = (email: string, draft: boolean) =>
+  `https://mail.google.com/mail/?authuser=hello@visualsquare.com#search/${encodeURIComponent(
+    draft ? `in:drafts to:${email}` : `from:${email} OR to:${email}`,
+  )}`;
+
 export function OutreachBoard({
   items,
   now,
@@ -284,6 +290,17 @@ function OutreachRow({
         </div>
 
         <div className="space-y-3">
+          {item.email ? (
+            <a
+              href={gmailUrl(item.email, stage === "ready")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`ui-button w-full ${stage === "ready" ? "text-white!" : "ui-button-secondary"}`}
+            >
+              {stage === "ready" ? "Gmail에서 초안 열기" : "Gmail에서 메일 보기"}
+              <ExternalLink className="ml-2 h-4 w-4" aria-hidden="true" />
+            </a>
+          ) : null}
           <form action={updateOutreachAction} className="space-y-3">
             <input type="hidden" name="proposal_id" value={item.id} />
             <label className="block space-y-1.5 text-sm font-semibold">
@@ -304,7 +321,7 @@ function OutreachRow({
               메모
               <textarea className="ui-input min-h-20! font-normal!" name="memo" defaultValue={item.memo ?? ""} />
             </label>
-            <button className="ui-button ui-button-secondary w-full">저장</button>
+            <button className="ui-button ui-button-secondary w-full">결과와 메모 저장</button>
           </form>
           {stage === "won" && !item.converted_client_id ? (
             <form action={convertOutreachAction}>

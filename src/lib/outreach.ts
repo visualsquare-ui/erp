@@ -122,7 +122,7 @@ export function getOutreachTask(
   if (stage === "bounced") return { label: "이메일 주소 다시 찾기", urgent: true };
   if (stage === "ready")
     return item.email
-      ? { label: "메일 보내기", urgent: false }
+      ? { label: "Gmail에서 보내기", urgent: false }
       : { label: "이메일 주소 찾기", urgent: false };
   if (stage === "replied") {
     if (time(item.last_sent_at) > time(item.last_reply_at)) return null;
