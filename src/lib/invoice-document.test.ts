@@ -79,14 +79,15 @@ describe("invoice document helpers", () => {
     expect(html).toContain('alt="Visual Square"');
   });
 
-  it("includes fee-free payment instructions in the email body", () => {
+  it("asks for Zelle or check and gives the totals for other methods", () => {
     const html = buildInvoiceEmailHtml(invoice);
 
     expect(html).toContain("How to pay");
     expect(html).toContain("visualsquare@gmail.com");
     expect(html).toContain("Visual Square LLC");
-    expect(html).toContain("@visualsquare_ny");
-    expect(html).not.toContain("Credit Card");
+    expect(html).not.toContain("Venmo");
+    expect(html).toContain("The amount due is the price for Zelle or check.");
+    expect(html).toContain("$107.49 by bank debit (ACH)");
     expect(html).toContain(
       "Please include invoice number VS-2026-0001 in the payment memo.",
     );

@@ -3,6 +3,7 @@ import type { ClientRow, InvoiceItemRow, InvoiceRow } from "@/types/database";
 import { toNumber } from "./erp-calculations";
 import { formatCurrency, formatUsDate } from "./format";
 import {
+  buildOtherPaymentNote,
   buildPaymentMemoNote,
   getPaymentInstructions,
 } from "./payment-instructions";
@@ -60,6 +61,10 @@ export function buildInvoiceEmailHtml(invoice: InvoiceDocument) {
   const dueDate = formatUsDate(invoice.due_date);
   const instructions = getPaymentInstructions();
   const memo = escapeHtml(buildPaymentMemoNote(invoice.invoice_number));
+
+  const otherPayment = escapeHtml(
+    buildOtherPaymentNote(toNumber(invoice.total)),
+  );
 
   const paymentRows = instructions
     .map(
@@ -124,7 +129,8 @@ export function buildInvoiceEmailHtml(invoice: InvoiceDocument) {
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e7e2dd;">
                   ${paymentRows}
                 </table>
-                <p style="margin:12px 0 28px;color:#f57d4b;font-size:13px;font-weight:700;line-height:1.5;">${memo}</p>
+                <p style="margin:12px 0 0;color:#f57d4b;font-size:13px;font-weight:700;line-height:1.5;">${memo}</p>
+                <p style="margin:8px 0 28px;color:#6f6660;font-size:13px;line-height:1.5;">${otherPayment}</p>
                 <p style="margin:0 0 4px;color:#141414;font-size:15px;line-height:1.65;">If you have any questions about this invoice, just reply to this email — we're happy to help.</p>
                 <p style="margin:20px 0 0;color:#141414;font-size:15px;">Warm regards,</p>
                 <p style="margin:2px 0 0;color:#141414;font-size:15px;font-weight:700;">The Visual Square Team</p>
@@ -166,6 +172,7 @@ export function buildInvoiceEmailText(invoice: InvoiceDocument) {
     ),
     "",
     buildPaymentMemoNote(invoice.invoice_number),
+    buildOtherPaymentNote(toNumber(invoice.total)),
     "",
     "If you have any questions about this invoice, just reply to this email.",
     "",
