@@ -33,6 +33,7 @@ const message = {
   subject: "Re: Three website designs",
   text: "",
   auto: false,
+  spam: false,
 };
 
 describe("stage and next task", () => {

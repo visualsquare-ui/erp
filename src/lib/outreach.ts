@@ -187,6 +187,7 @@ export type IncomingMessage = {
   subject: string;
   text: string;
   auto: boolean;
+  spam: boolean;
 };
 
 export function parseIncomingMessage(value: unknown): IncomingMessage | null {
@@ -215,6 +216,7 @@ export function parseIncomingMessage(value: unknown): IncomingMessage | null {
     subject: str("subject", 300),
     text: str("text", 4000),
     auto: v.auto === true,
+    spam: v.spam === true,
   };
 }
 
@@ -234,12 +236,17 @@ export function toOutreachEvent(message: IncomingMessage) {
       : { ...base, kind: "bounce" as const, snippet: null, declined: false };
 
   const words = stripQuotedText(message.text);
+  // Some offices' servers send a receipt notice without any automatic header.
+  const auto =
+    message.auto || /^(?:re:\s*)?your e?-?mail to \S+@/i.test(message.subject);
+  // Staff have to know to look in the spam folder to answer.
+  const snippet = `${message.spam ? "[스팸함] " : ""}${words}`.trim();
   return {
     ...base,
-    kind: message.auto ? ("auto_reply" as const) : ("reply" as const),
-    snippet: words.slice(0, 300) || null,
+    kind: auto ? ("auto_reply" as const) : ("reply" as const),
+    snippet: snippet.slice(0, 300) || null,
     declined:
-      !message.auto &&
+      !auto &&
       (looksDeclined(words) || /^no thanks:/i.test(message.subject)),
   };
 }

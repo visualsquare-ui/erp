@@ -64,4 +64,17 @@ describe("Gmail script", () => {
     const away = mail("m8", ["INBOX"], "d@picolawllc.com", "Away", "Back Monday", [{ name: "Auto-Submitted", value: "auto-replied" }]);
     expect(toOutreachEvent(parseIncomingMessage(run(ours, away)[1])!)?.kind).toBe("auto_reply");
   });
+
+  it("reads answers that Gmail put in spam and says where they are", () => {
+    const junk = mail("m10", ["SPAM"], "Pico <dpico@picolawllc.com>", "Re: Three", "No thanks");
+    const event = toOutreachEvent(parseIncomingMessage(run(ours, junk)[1])!);
+    expect(event).toMatchObject({ kind: "reply", snippet: "[스팸함] No thanks", declined: true });
+    expect(run(mail("m11", ["SPAM"], "dental leads <x@leads.com>", "Hi", "x"))).toEqual([]);
+    expect(run(mail("m12", ["TRASH"], "dpico@picolawllc.com", "Hi", "x"))).toEqual([]);
+  });
+
+  it("marks a receipt notice without automatic headers as automatic", () => {
+    const notice = mail("m13", ["SPAM"], "d@picolawllc.com", "Re: Your mail to d@picolawllc.com", "Received");
+    expect(toOutreachEvent(parseIncomingMessage(run(notice)[0])!)?.kind).toBe("auto_reply");
+  });
 });

@@ -17,7 +17,7 @@ function run_(query) {
   const messages = [];
   let pageToken;
   do {
-    const page = Gmail.Users.Threads.list('me', { q: query + ' -in:drafts -in:chats', maxResults: 100, pageToken });
+    const page = Gmail.Users.Threads.list('me', { q: query + ' -in:drafts -in:chats -in:trash', includeSpamTrash: true, maxResults: 100, pageToken });
     (page.threads || []).forEach(({ id }) => {
       const thread = Gmail.Users.Threads.get('me', id, { format: 'full' });
       messages.push(...readThread(thread.messages || [], proposals, decode_));
@@ -46,7 +46,7 @@ function decode_(data) {
 // --- Below: no Google services, covered by outreach-gmail.test.ts in the ERP repo ---
 
 function readThread(messages, proposals, decode) {
-  const kept = messages.filter(m => !(m.labelIds || []).some(l => l === 'DRAFT' || l === 'SPAM' || l === 'TRASH'));
+  const kept = messages.filter(m => !(m.labelIds || []).some(l => l === 'DRAFT' || l === 'TRASH'));
   const read = kept.map(m => {
     const header = name => ((m.payload.headers || []).find(h => h.name.toLowerCase() === name) || {}).value || '';
     const out = (m.labelIds || []).includes('SENT');
@@ -61,6 +61,7 @@ function readThread(messages, proposals, decode) {
     direction: out ? 'out' : 'in',
     from: header('from'),
     subject: header('subject'),
+    spam: (m.labelIds || []).includes('SPAM'),
     // Our own words are not needed. For theirs, enough to show the first lines.
     text: out ? '' : (plain || htmlToText(html)).slice(0, 4000),
     auto: /^auto-(replied|generated)/i.test(header('auto-submitted')) || /^(auto_reply|bulk)$/i.test(header('precedence')) || !!header('x-autoreply'),
