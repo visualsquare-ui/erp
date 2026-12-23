@@ -40,6 +40,8 @@ export async function buildInvoicePdf(invoice: InvoiceDocument) {
     const paymentInstructions = getPaymentInstructions();
     const logoPath = path.join(process.cwd(), "assets", "vs-logo-transparent.png");
     const logoImage = fs.readFileSync(logoPath);
+    const venmoQrPath = path.join(process.cwd(), "assets", "venmo-qr.png");
+    const venmoQrImage = fs.readFileSync(venmoQrPath);
     const fontPath = path.join(
       process.cwd(),
       "node_modules",
@@ -239,7 +241,7 @@ export async function buildInvoicePdf(invoice: InvoiceDocument) {
       .fillColor(COLORS.muted)
       .text("PAYMENT", 48, paymentY, { characterSpacing: 1.5 });
     paymentInstructions.forEach((instruction, index) => {
-      const columnX = 48 + index * 180;
+      const columnX = 48 + index * 140;
       doc
         .fontSize(8)
         .fillColor(COLORS.ink)
@@ -257,6 +259,7 @@ export async function buildInvoicePdf(invoice: InvoiceDocument) {
           });
       });
     });
+    doc.image(venmoQrImage, 506, paymentY + 4, { fit: [54, 54] });
     doc
       .fontSize(7)
       .fillColor(COLORS.coral)

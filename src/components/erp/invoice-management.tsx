@@ -63,6 +63,7 @@ import type {
 } from "@/types/database";
 
 import logo from "../../../assets/vs-logo-transparent.png";
+import venmoQr from "../../../assets/venmo-qr.png";
 
 type InvoiceWithItems = InvoiceRow & {
   invoice_items: InvoiceItemRow[];
@@ -1220,7 +1221,7 @@ function InvoicePreviewModal({
               <footer className="mt-10 border-t border-[var(--border)] pt-5 text-sm text-[var(--muted)]">
                 <div className="mb-8">
                   <p className="ui-label text-[var(--coral)]">How to Pay</p>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
                     {paymentInstructions.map((instruction) => (
                       <div
                         key={instruction.key}
@@ -1239,6 +1240,13 @@ function InvoicePreviewModal({
                         ))}
                       </div>
                     ))}
+                    <div className="flex items-center justify-center border border-[var(--border)] bg-white p-2">
+                      <Image
+                        src={venmoQr}
+                        alt="Venmo QR code"
+                        className="h-20 w-20 object-contain"
+                      />
+                    </div>
                   </div>
                   <p className="mt-2 text-xs font-semibold text-[var(--coral-strong)]">
                     {buildPaymentMemoNote(invoice.invoice_number)}
