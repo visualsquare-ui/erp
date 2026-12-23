@@ -7,24 +7,37 @@ const ENDPOINT = 'https://erp.visualsquare.com/api/outreach/sync';
 function install() {
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('sync').timeBased().everyMinutes(15).create();
+  PropertiesService.getScriptProperties().deleteProperty('MARK');
   run_('newer_than:30d');
 }
 
 function sync() { run_('newer_than:3d'); }
 
+// Gmail limits how much mail a script may read per minute, so each run reads only
+// threads that changed since the last one (MARK), 100 at a time.
+const BATCH = 100, MAX_BATCHES = 4;
+
 function run_(query) {
+  const properties = PropertiesService.getScriptProperties();
   const { proposals } = call_('get');
-  const messages = [];
+  const threads = [];
   let pageToken;
   do {
     const page = Gmail.Users.Threads.list('me', { q: query + ' -in:drafts -in:chats -in:trash', includeSpamTrash: true, maxResults: 100, pageToken });
-    (page.threads || []).forEach(({ id }) => {
-      const thread = Gmail.Users.Threads.get('me', id, { format: 'full' });
-      messages.push(...readThread(thread.messages || [], proposals, decode_));
-    });
+    threads.push(...(page.threads || []));
     pageToken = page.nextPageToken;
   } while (pageToken);
-  for (let i = 0; i < messages.length; i += 200) call_('post', { messages: messages.slice(i, i + 200) });
+
+  const changed = changedThreads(threads, Number(properties.getProperty('MARK')) || 0);
+  for (let b = 0; b < MAX_BATCHES && b * BATCH < changed.length; b++) {
+    if (b) Utilities.sleep(61000);
+    const batch = changed.slice(b * BATCH, (b + 1) * BATCH);
+    const messages = batch.flatMap(({ id }) =>
+      readThread(Gmail.Users.Threads.get('me', id, { format: 'full' }).messages || [], proposals, decode_));
+    for (let i = 0; i < messages.length; i += 200) call_('post', { messages: messages.slice(i, i + 200) });
+    // Only after the ERP has them: a failed run starts again from here.
+    properties.setProperty('MARK', String(batch[batch.length - 1].historyId));
+  }
 }
 
 function call_(method, body) {
@@ -44,6 +57,10 @@ function decode_(data) {
 }
 
 // --- Below: no Google services, covered by outreach-gmail.test.ts in the ERP repo ---
+
+function changedThreads(threads, mark) {
+  return threads.filter(t => Number(t.historyId) > mark).sort((a, b) => Number(a.historyId) - Number(b.historyId));
+}
 
 function readThread(messages, proposals, decode) {
   const kept = messages.filter(m => !(m.labelIds || []).some(l => l === 'DRAFT' || l === 'TRASH'));

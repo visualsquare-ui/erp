@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import { parseIncomingMessage, toOutreachEvent } from "./outreach";
 
-const readThread = new Function(
-  `${readFileSync("scripts/outreach-gmail/Code.gs", "utf8")}; return readThread;`,
-)() as (
+const script = readFileSync("scripts/outreach-gmail/Code.gs", "utf8");
+const changedThreads = new Function(`${script}; return changedThreads;`)() as (
+  threads: { id: string; historyId: string }[],
+  mark: number,
+) => { id: string }[];
+const readThread = new Function(`${script}; return readThread;`)() as (
   messages: unknown[],
   proposals: unknown[],
   decode: (data: string) => string,
@@ -76,5 +79,11 @@ describe("Gmail script", () => {
   it("marks a receipt notice without automatic headers as automatic", () => {
     const notice = mail("m13", ["SPAM"], "d@picolawllc.com", "Re: Your mail to d@picolawllc.com", "Received");
     expect(toOutreachEvent(parseIncomingMessage(run(notice)[0])!)?.kind).toBe("auto_reply");
+  });
+
+  it("reads only mail that changed since the last run, oldest change first", () => {
+    const threads = [{ id: "c", historyId: "1002" }, { id: "a", historyId: "998" }, { id: "b", historyId: "1001" }];
+    expect(changedThreads(threads, 998).map((t) => t.id)).toEqual(["b", "c"]);
+    expect(changedThreads(threads, 0).map((t) => t.id)).toEqual(["a", "b", "c"]);
   });
 });
