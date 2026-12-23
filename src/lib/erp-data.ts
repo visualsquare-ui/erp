@@ -1,6 +1,13 @@
 import { redirect } from "next/navigation";
 
 import { getLoginRedirectPath } from "@/lib/auth-routes";
+import {
+  EMPTY_OUTREACH_STATS,
+  type OutreachEventRow,
+  type OutreachItem,
+  type OutreachProposalRow,
+  type OutreachStats,
+} from "@/lib/outreach";
 import { createClient } from "@/lib/supabase/server";
 import type {
   AccountTransactionRow,
@@ -151,6 +158,54 @@ export async function getLeadsPageData() {
     user,
     leads: (leadsResult.data ?? []) as MarketingLeadRow[],
     clients: (clientsResult.data ?? []) as ClientRow[],
+    setupError,
+  };
+}
+
+export async function getOutreachPageData() {
+  const { user, supabase } = await getAuthedSupabase("/outreach");
+  const [proposalsResult, statsResult] = await Promise.all([
+    supabase
+      .from("outreach_proposals")
+      .select("*, outreach_events(id, kind, occurred_at, page, snippet)")
+      .order("created_at", { ascending: false })
+      .order("occurred_at", {
+        ascending: false,
+        referencedTable: "outreach_events",
+      })
+      .limit(12, { referencedTable: "outreach_events" }),
+    supabase.from("outreach_proposal_stats").select("*"),
+  ]);
+  const setupError = proposalsResult.error?.message.includes(
+    "public.outreach_proposals",
+  )
+    ? "Supabase에 outreach_proposals 테이블이 아직 없습니다. supabase/migrations/202612220001_outreach_proposals.sql 을 실행해 주세요."
+    : null;
+
+  if (!setupError) {
+    throwIfSupabaseError(proposalsResult.error, "제안 현황 조회 실패");
+    throwIfSupabaseError(statsResult.error, "제안 기록 조회 실패");
+  }
+
+  const statsById = new Map(
+    ((statsResult.data ?? []) as (OutreachStats & { proposal_id: string })[]).map(
+      (stats) => [stats.proposal_id, stats],
+    ),
+  );
+  const rows = (proposalsResult.data ?? []) as (OutreachProposalRow & {
+    outreach_events: OutreachEventRow[];
+  })[];
+
+  return {
+    user,
+    items: rows.map(
+      ({ outreach_events, ...row }): OutreachItem => ({
+        ...EMPTY_OUTREACH_STATS,
+        ...statsById.get(row.id),
+        ...row,
+        events: outreach_events,
+      }),
+    ),
     setupError,
   };
 }

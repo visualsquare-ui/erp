@@ -1,0 +1,81 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createServiceClient } from "@/lib/supabase/service";
+import { GET, POST } from "./sync/route";
+import { POST as view } from "./view/route";
+
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: vi.fn() }));
+const mocked = vi.mocked(createServiceClient);
+
+const call = (secret?: string, body?: unknown) =>
+  new Request("https://erp.visualsquare.com/api/outreach/sync", {
+    method: body ? "POST" : "GET",
+    headers: secret ? { authorization: `Bearer ${secret}` } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+const visit = (body: unknown, agent = "Mozilla/5.0 Safari") =>
+  new Request("https://erp.visualsquare.com/api/outreach/view", {
+    method: "POST",
+    headers: { "user-agent": agent },
+    body: JSON.stringify(body),
+  });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe("outreach sync", () => {
+  it("fails closed without a secret or with a wrong one", async () => {
+    expect((await GET(call("x"))).status).toBe(500);
+    vi.stubEnv("OUTREACH_SYNC_SECRET", "right");
+    expect((await GET(call("wrong"))).status).toBe(401);
+    expect((await POST(call(undefined, {}))).status).toBe(401);
+    expect(mocked).not.toHaveBeenCalled();
+  });
+
+  it("records known offices only and never sends an outcome", async () => {
+    vi.stubEnv("OUTREACH_SYNC_SECRET", "right");
+    const upsert = vi.fn((rows: unknown[]) =>
+      Object.assign(Promise.resolve({ error: null }), {
+        select: async () => ({ data: rows, error: null }),
+      }),
+    );
+    const from = vi.fn(() => ({
+      upsert,
+      select: () => ({
+        in: async () => ({ data: [{ id: "p1", slug: "a-1" }], error: null }),
+      }),
+    }));
+    mocked.mockReturnValue({ from } as never);
+    const at = "2026-12-23T01:51:00Z";
+    const response = await POST(
+      call("right", {
+        proposals: [{ code: "a", slug: "a-1", firm_name: "A", outcome: "won" }],
+        messages: [
+          { slug: "a-1", messageId: "m1", at, direction: "out" },
+          { slug: "zzz", messageId: "m2", at, direction: "out" },
+        ],
+      }),
+    );
+
+    expect(await response.json()).toEqual({ ok: true, registered: 1, recorded: 1 });
+    expect(upsert.mock.calls[0][0][0]).not.toHaveProperty("outcome");
+    expect(upsert.mock.calls[1][0]).toEqual([
+      expect.objectContaining({ proposal_id: "p1", kind: "sent", source_id: "gmail:m1" }),
+    ]);
+  });
+});
+
+describe("outreach view", () => {
+  it("ignores bots, unknown pages and broken input", async () => {
+    for (const request of [
+      visit({ slug: "a-1", page: "proposal" }, "Googlebot"),
+      visit({ slug: "a-1", page: "x" }),
+      visit("nope"),
+      visit(null),
+    ])
+      expect((await view(request)).status).toBe(204);
+    expect(mocked).not.toHaveBeenCalled();
+  });
+});

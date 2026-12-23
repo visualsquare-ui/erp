@@ -1,0 +1,273 @@
+export type OutreachOutcome = "won" | "lost" | "on_hold";
+export type OutreachStage =
+  | "ready"
+  | "sent"
+  | "viewed"
+  | "replied"
+  | "bounced"
+  | OutreachOutcome;
+export type OutreachEventKind =
+  | "sent"
+  | "reply"
+  | "auto_reply"
+  | "bounce"
+  | "view";
+
+export type OutreachEventRow = {
+  id: string;
+  kind: OutreachEventKind;
+  occurred_at: string;
+  page: string | null;
+  snippet: string | null;
+};
+
+export type OutreachProposalRow = {
+  id: string;
+  created_at: string;
+  code: string;
+  slug: string | null;
+  firm_name: string;
+  contact_name: string | null;
+  email: string | null;
+  website: string | null;
+  trade: string | null;
+  city: string | null;
+  batch: number | null;
+  outcome: OutreachOutcome | null;
+  outcome_at: string | null;
+  page_down_at: string | null;
+  memo: string | null;
+  converted_client_id: string | null;
+  converted_job_id: string | null;
+};
+
+export type OutreachStats = {
+  first_sent_at: string | null;
+  last_sent_at: string | null;
+  sent_count: number;
+  last_reply_at: string | null;
+  last_bounce_at: string | null;
+  declined: boolean;
+  last_view_at: string | null;
+  view_count: number;
+  viewed_designs: string[];
+};
+
+export type OutreachItem = OutreachProposalRow &
+  OutreachStats & { events: OutreachEventRow[] };
+
+export const EMPTY_OUTREACH_STATS: OutreachStats = {
+  first_sent_at: null,
+  last_sent_at: null,
+  sent_count: 0,
+  last_reply_at: null,
+  last_bounce_at: null,
+  declined: false,
+  last_view_at: null,
+  view_count: 0,
+  viewed_designs: [],
+};
+
+/** Days without an answer before the one follow-up, then before closing. */
+export const FOLLOW_UP_DAYS = 5;
+export const CLOSE_AFTER_DAYS = 14;
+
+const DAY = 24 * 60 * 60 * 1000;
+const time = (value: string | null) => (value ? new Date(value).getTime() : 0);
+
+type StageInput = Pick<OutreachProposalRow, "outcome"> & OutreachStats;
+
+export function getOutreachStage(item: StageInput): OutreachStage {
+  if (item.outcome) return item.outcome;
+  if (item.last_reply_at) return "replied";
+  if (item.last_bounce_at && time(item.last_bounce_at) >= time(item.last_sent_at))
+    return "bounced";
+  if (item.last_view_at) return "viewed";
+  return item.first_sent_at ? "sent" : "ready";
+}
+
+export type OutreachTask = { label: string; urgent: boolean };
+
+/** What someone has to do now. Null means the next move is not ours yet. */
+export function getOutreachTask(
+  item: StageInput &
+    Pick<
+      OutreachProposalRow,
+      | "slug"
+      | "email"
+      | "outcome_at"
+      | "page_down_at"
+      | "converted_client_id"
+    >,
+  now = new Date(),
+): OutreachTask | null {
+  const stage = getOutreachStage(item);
+
+  // A closed firm that writes again must not stay hidden.
+  if (
+    item.outcome &&
+    time(item.last_reply_at) >
+      Math.max(time(item.outcome_at), time(item.last_sent_at))
+  )
+    return { label: "답장하기", urgent: true };
+  if (stage === "on_hold") return null;
+  if (stage === "won")
+    return item.converted_client_id
+      ? null
+      : { label: "고객으로 등록", urgent: true };
+  if (stage === "lost")
+    return item.slug && !item.page_down_at
+      ? { label: "제안서 내리기", urgent: true }
+      : null;
+  if (stage === "bounced") return { label: "이메일 주소 다시 찾기", urgent: true };
+  if (stage === "ready")
+    return item.email
+      ? { label: "메일 보내기", urgent: false }
+      : { label: "이메일 주소 찾기", urgent: false };
+  if (stage === "replied") {
+    if (time(item.last_sent_at) > time(item.last_reply_at)) return null;
+    return item.declined
+      ? { label: "거절로 보임, 확인", urgent: true }
+      : { label: "답장하기", urgent: true };
+  }
+
+  const quietDays = (now.getTime() - time(item.last_sent_at)) / DAY;
+  if (item.sent_count < 2)
+    return quietDays >= FOLLOW_UP_DAYS
+      ? { label: "후속 메일 보내기", urgent: false }
+      : null;
+  return quietDays >= CLOSE_AFTER_DAYS
+    ? { label: "거절이나 보류로 정리", urgent: false }
+    : null;
+}
+
+export function getFollowUpDate(item: StageInput): string | null {
+  const stage = getOutreachStage(item);
+  if ((stage !== "sent" && stage !== "viewed") || item.sent_count >= 2)
+    return null;
+  return new Date(time(item.last_sent_at) + FOLLOW_UP_DAYS * DAY).toISOString();
+}
+
+/** Only the words the sender wrote, without our quoted email below them. */
+export function stripQuotedText(text: string): string {
+  return text
+    .replace(/\r/g, "")
+    .split(
+      /\n?\s*On [^\n]{5,120}(?:\n[^\n]{0,120})?\bwrote:|\n-{2,}\s*Original Message|\n_{8,}|\nFrom: [^\n]+\n(?:Sent|Date|To):/i,
+    )[0]
+    .split("\n")
+    .filter((line) => !line.startsWith(">"))
+    .join("\n")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function looksDeclined(text: string): boolean {
+  return /\bno,?\s+thank(?:s|\s+you)\b|\bnot interested\b|\btake (?:the|this|it|our) (?:page |site )?down\b|\bunsubscribe\b|\bremove (?:me|us)\b|\bstop (?:emailing|contacting)\b/i.test(
+    text,
+  );
+}
+
+export type IncomingMessage = {
+  slug: string;
+  messageId: string;
+  at: string;
+  direction: "out" | "in";
+  from: string;
+  subject: string;
+  text: string;
+  auto: boolean;
+};
+
+export function parseIncomingMessage(value: unknown): IncomingMessage | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const str = (key: string, max: number) =>
+    typeof v[key] === "string" ? (v[key] as string).slice(0, max) : "";
+  const slug = str("slug", 80);
+  const messageId = str("messageId", 80);
+  const date = new Date(str("at", 40));
+
+  if (
+    !/^[a-z0-9-]+$/.test(slug) ||
+    !/^[a-zA-Z0-9_-]+$/.test(messageId) ||
+    Number.isNaN(date.getTime()) ||
+    (v.direction !== "in" && v.direction !== "out")
+  )
+    return null;
+
+  return {
+    slug,
+    messageId,
+    at: date.toISOString(),
+    direction: v.direction,
+    from: str("from", 200),
+    subject: str("subject", 300),
+    text: str("text", 4000),
+    auto: v.auto === true,
+  };
+}
+
+/** Null means the message says nothing about the stage, such as a delay notice. */
+export function toOutreachEvent(message: IncomingMessage) {
+  const base = {
+    occurred_at: message.at,
+    source_id: `gmail:${message.messageId}`,
+  };
+  if (message.direction === "out")
+    return { ...base, kind: "sent" as const, snippet: null, declined: false };
+
+  if (/mailer-daemon|postmaster@/i.test(message.from))
+    return /delay|incomplete/i.test(message.subject)
+      ? null
+      : { ...base, kind: "bounce" as const, snippet: null, declined: false };
+
+  const words = stripQuotedText(message.text);
+  return {
+    ...base,
+    kind: message.auto ? ("auto_reply" as const) : ("reply" as const),
+    snippet: words.slice(0, 300) || null,
+    declined:
+      !message.auto &&
+      (looksDeclined(words) || /^no thanks:/i.test(message.subject)),
+  };
+}
+
+export type ProposalRegistration = Pick<
+  OutreachProposalRow,
+  | "code"
+  | "slug"
+  | "firm_name"
+  | "contact_name"
+  | "email"
+  | "website"
+  | "trade"
+  | "city"
+  | "batch"
+>;
+
+export function parseRegistration(value: unknown): ProposalRegistration | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const str = (key: string) =>
+    typeof v[key] === "string" && (v[key] as string).trim()
+      ? (v[key] as string).trim().slice(0, 300)
+      : null;
+  const code = str("code");
+  const firmName = str("firm_name");
+  const slug = str("slug");
+
+  if (!code || !firmName || (slug && !/^[a-z0-9-]+$/.test(slug))) return null;
+
+  return {
+    code,
+    slug,
+    firm_name: firmName,
+    contact_name: str("contact_name"),
+    email: str("email"),
+    website: str("website"),
+    trade: str("trade"),
+    city: str("city"),
+    batch: typeof v.batch === "number" ? v.batch : null,
+  };
+}

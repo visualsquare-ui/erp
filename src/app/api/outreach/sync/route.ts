@@ -1,0 +1,110 @@
+import { timingSafeEqual } from "node:crypto";
+import { NextResponse } from "next/server";
+
+import {
+  parseIncomingMessage,
+  parseRegistration,
+  toOutreachEvent,
+} from "@/lib/outreach";
+import { createServiceClient } from "@/lib/supabase/service";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const MAX_ITEMS = 500;
+
+function rejectUnauthorized(request: Request) {
+  const secret = process.env.OUTREACH_SYNC_SECRET;
+
+  if (!secret) {
+    return NextResponse.json(
+      { error: "OUTREACH_SYNC_SECRET is not configured." },
+      { status: 500 },
+    );
+  }
+
+  const expected = Buffer.from(`Bearer ${secret}`);
+  const received = Buffer.from(request.headers.get("authorization") ?? "");
+
+  return expected.length === received.length &&
+    timingSafeEqual(expected, received)
+    ? null
+    : NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+}
+
+function fail(label: string, error: { code?: string; message: string }) {
+  console.error(label, { code: error.code, message: error.message });
+  return NextResponse.json({ error: label }, { status: 500 });
+}
+
+/** The Gmail script asks which offices to look for, so other mail stays in Gmail. */
+export async function GET(request: Request) {
+  const rejected = rejectUnauthorized(request);
+  if (rejected) return rejected;
+
+  const { data, error } = await createServiceClient()
+    .from("outreach_proposals")
+    .select("slug, email, firm_name")
+    .not("slug", "is", null);
+
+  if (error) return fail("Outreach list failed.", error);
+  return NextResponse.json({ proposals: data });
+}
+
+export async function POST(request: Request) {
+  const rejected = rejectUnauthorized(request);
+  if (rejected) return rejected;
+
+  const body = (await request.json().catch(() => null)) as {
+    proposals?: unknown;
+    messages?: unknown;
+  } | null;
+  const list = (value: unknown) =>
+    Array.isArray(value) ? value.slice(0, MAX_ITEMS) : [];
+  const registrations = list(body?.proposals)
+    .map(parseRegistration)
+    .filter((item) => item !== null);
+  const messages = list(body?.messages)
+    .map(parseIncomingMessage)
+    .filter((item) => item !== null);
+  const supabase = createServiceClient();
+
+  if (registrations.length > 0) {
+    // Outcome and memo are not in the payload, so staff decisions survive.
+    const { error } = await supabase
+      .from("outreach_proposals")
+      .upsert(registrations, { onConflict: "code" });
+    if (error) return fail("Outreach registration failed.", error);
+  }
+
+  let recorded = 0;
+  if (messages.length > 0) {
+    const { data, error } = await supabase
+      .from("outreach_proposals")
+      .select("id, slug")
+      .in("slug", [...new Set(messages.map((message) => message.slug))]);
+    if (error) return fail("Outreach lookup failed.", error);
+
+    const idBySlug = new Map(data.map((row) => [row.slug, row.id]));
+    const events = messages.flatMap((message) => {
+      const event = toOutreachEvent(message);
+      const proposalId = idBySlug.get(message.slug);
+      return event && proposalId ? [{ ...event, proposal_id: proposalId }] : [];
+    });
+
+    if (events.length > 0) {
+      const { data: inserted, error: eventError } = await supabase
+        .from("outreach_events")
+        .upsert(events, { onConflict: "source_id", ignoreDuplicates: true })
+        .select("id");
+      if (eventError) return fail("Outreach events failed.", eventError);
+      recorded = inserted.length;
+    }
+  }
+
+  return NextResponse.json({
+    ok: true,
+    registered: registrations.length,
+    recorded,
+  });
+}

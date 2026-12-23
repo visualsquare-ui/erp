@@ -40,6 +40,7 @@ import {
   getVendorBillSchemaHint,
 } from "@/lib/supabase-schema-errors";
 import type { ProjectStatus, TaskStatus } from "@/types/erp";
+import type { OutreachProposalRow } from "@/lib/outreach";
 import type { EstimateStatus, MarketingLeadStatus } from "@/types/erp";
 import type { ClientRow, MarketingLeadRow } from "@/types/database";
 
@@ -503,6 +504,145 @@ export async function convertMarketingLeadAction(formData: FormData) {
   revalidatePath("/jobs");
   revalidatePath("/dashboard");
   revalidatePath("/");
+}
+
+const OUTREACH_OUTCOMES = new Set(["won", "lost", "on_hold"]);
+
+export async function updateOutreachAction(formData: FormData) {
+  const id = text(formData, "proposal_id");
+  if (!id) {
+    return;
+  }
+
+  const selected = text(formData, "outcome");
+  const outcome = selected && OUTREACH_OUTCOMES.has(selected) ? selected : null;
+  const { supabase } = await getAuthedSupabase("/outreach");
+  const { error } = await supabase
+    .from("outreach_proposals")
+    .update({
+      outcome,
+      outcome_at: outcome ? new Date().toISOString() : null,
+      memo: text(formData, "memo"),
+    })
+    .eq("id", id);
+
+  if (error) {
+    throw new Error(`제안 저장 실패: ${error.message}`);
+  }
+
+  revalidatePath("/outreach");
+}
+
+export async function markOutreachPageDownAction(formData: FormData) {
+  const id = text(formData, "proposal_id");
+  if (!id) {
+    return;
+  }
+
+  const { supabase } = await getAuthedSupabase("/outreach");
+  const { error } = await supabase
+    .from("outreach_proposals")
+    .update({ page_down_at: new Date().toISOString() })
+    .eq("id", id);
+
+  if (error) {
+    throw new Error(`제안서 내림 저장 실패: ${error.message}`);
+  }
+
+  revalidatePath("/outreach");
+}
+
+export async function convertOutreachAction(formData: FormData) {
+  const id = text(formData, "proposal_id");
+  if (!id) {
+    return;
+  }
+
+  const { supabase } = await getAuthedSupabase("/outreach");
+  const [proposalResult, clientsResult] = await Promise.all([
+    supabase.from("outreach_proposals").select("*").eq("id", id).single(),
+    supabase.from("clients").select("*"),
+  ]);
+
+  if (proposalResult.error) {
+    throw new Error(`제안 조회 실패: ${proposalResult.error.message}`);
+  }
+  if (clientsResult.error) {
+    throw new Error(`Client 조회 실패: ${clientsResult.error.message}`);
+  }
+
+  const proposal = proposalResult.data as OutreachProposalRow;
+  if (proposal.converted_client_id) {
+    return;
+  }
+
+  let clientId = findExistingClientForLead(
+    (clientsResult.data ?? []) as ClientRow[],
+    { email: proposal.email, phone: null },
+  )?.id;
+
+  if (!clientId) {
+    const { data, error } = await supabase
+      .from("clients")
+      .insert({
+        name: proposal.contact_name ?? proposal.firm_name,
+        company_name: proposal.firm_name,
+        email: proposal.email,
+        phone: null,
+        address: null,
+        memo: `Created from website proposal ${proposal.slug ?? proposal.code}.`,
+      })
+      .select("id")
+      .single();
+
+    if (error) {
+      throw new Error(`Client 생성 실패: ${error.message}`);
+    }
+    clientId = data.id as string;
+  }
+
+  const { data: job, error: jobError } = await supabase
+    .from("jobs")
+    .insert({
+      client_id: clientId,
+      project_id: null,
+      name: `Website - ${proposal.firm_name}`,
+      type: "web",
+      status: "quote",
+      start_date: todayIso(),
+      due_date: null,
+      description: proposal.slug
+        ? `https://visualsquare.com/proposals/${proposal.slug}`
+        : null,
+      quote_amount: 500,
+    })
+    .select("id")
+    .single();
+
+  if (jobError) {
+    throw new Error(`Job 생성 실패: ${jobError.message}`);
+  }
+
+  const { error } = await supabase
+    .from("outreach_proposals")
+    .update({
+      outcome: "won",
+      outcome_at: proposal.outcome === "won"
+        ? proposal.outcome_at
+        : new Date().toISOString(),
+      converted_client_id: clientId,
+      converted_job_id: job.id,
+    })
+    .eq("id", id);
+
+  if (error) {
+    throw new Error(`제안 전환 저장 실패: ${error.message}`);
+  }
+
+  revalidatePath("/outreach");
+  revalidatePath("/clients");
+  revalidatePath("/jobs");
+  revalidatePath("/dashboard");
 }
 
 export async function createProjectAction(formData: FormData) {

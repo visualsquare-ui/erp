@@ -1,0 +1,135 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  EMPTY_OUTREACH_STATS,
+  getFollowUpDate,
+  getOutreachStage,
+  getOutreachTask,
+  parseIncomingMessage,
+  parseRegistration,
+  stripQuotedText,
+  toOutreachEvent,
+} from "./outreach";
+
+const SENT = "2026-12-23T01:51:00Z";
+const now = new Date("2026-12-24T12:00:00Z");
+const base = {
+  ...EMPTY_OUTREACH_STATS,
+  outcome: null,
+  outcome_at: null,
+  slug: "a-1",
+  email: "a@b.com",
+  page_down_at: null,
+  converted_client_id: null,
+};
+const sent = { ...base, first_sent_at: SENT, last_sent_at: SENT, sent_count: 1 };
+const message = {
+  slug: "a-1",
+  messageId: "m1",
+  at: SENT,
+  direction: "in" as const,
+  from: "Pat <pat@b.com>",
+  subject: "Re: Three website designs",
+  text: "",
+  auto: false,
+};
+
+describe("stage and next task", () => {
+  it("moves from ready to sent, viewed and replied", () => {
+    expect(getOutreachStage(base)).toBe("ready");
+    expect(getOutreachStage(sent)).toBe("sent");
+    expect(getOutreachStage({ ...sent, last_view_at: SENT })).toBe("viewed");
+    expect(getOutreachStage({ ...sent, last_reply_at: SENT })).toBe("replied");
+    expect(getOutreachStage({ ...sent, outcome: "on_hold" })).toBe("on_hold");
+  });
+
+  it("clears a bounce once the mail is sent again", () => {
+    const bounced = { ...sent, last_bounce_at: "2026-12-23T01:52:00Z" };
+    expect(getOutreachStage(bounced)).toBe("bounced");
+    expect(
+      getOutreachStage({ ...bounced, last_sent_at: "2026-12-23T03:00:00Z" }),
+    ).toBe("sent");
+  });
+
+  it("asks for one follow-up after five days, then for a decision", () => {
+    const later = new Date("2026-12-28T02:00:00Z");
+    expect(getOutreachTask(sent, now)).toBeNull();
+    expect(getFollowUpDate(sent)).toBe("2026-12-28T01:51:00.000Z");
+    expect(getOutreachTask(sent, later)?.label).toBe("후속 메일 보내기");
+    expect(getOutreachTask({ ...sent, sent_count: 2 }, later)).toBeNull();
+    expect(
+      getOutreachTask({ ...sent, sent_count: 2 }, new Date("2027-01-20"))?.label,
+    ).toBe("거절이나 보류로 정리");
+  });
+
+  it("asks for an answer only until we have answered", () => {
+    const replied = { ...sent, last_reply_at: "2026-12-23T10:00:00Z" };
+    expect(getOutreachTask(replied, now)?.label).toBe("답장하기");
+    expect(getOutreachTask({ ...replied, declined: true }, now)?.label).toBe(
+      "거절로 보임, 확인",
+    );
+    expect(
+      getOutreachTask({ ...replied, last_sent_at: "2026-12-23T11:00:00Z" }, now),
+    ).toBeNull();
+  });
+
+  it("brings a closed firm back when it writes again", () => {
+    const held = { ...sent, outcome: "on_hold" as const, outcome_at: "2026-12-24T00:00:00Z" };
+    expect(getOutreachTask({ ...held, last_reply_at: "2026-12-23T10:00:00Z" }, now)).toBeNull();
+    expect(getOutreachTask({ ...held, last_reply_at: "2026-12-24T10:00:00Z" }, now)?.label).toBe("답장하기");
+  });
+
+  it("keeps the promise to take the page down", () => {
+    const lost = { ...sent, outcome: "lost" as const };
+    expect(getOutreachTask(lost, now)?.label).toBe("제안서 내리기");
+    expect(getOutreachTask({ ...lost, page_down_at: SENT }, now)).toBeNull();
+  });
+});
+
+describe("mail", () => {
+  const quoted =
+    'Looks great, call me.\n\nOn Tue, Dec 22, 2026 at 8:51 PM Jaemin Koo <hello@visualsquare.com>\nwrote:\n> If it is not for you, reply "no thanks"';
+
+  it("does not read our own quoted words as a refusal", () => {
+    expect(stripQuotedText(quoted)).toBe("Looks great, call me.");
+    expect(toOutreachEvent({ ...message, text: quoted })).toMatchObject({
+      kind: "reply",
+      declined: false,
+      snippet: "Looks great, call me.",
+    });
+  });
+
+  it("strips an Outlook quote", () => {
+    expect(
+      stripQuotedText("Yes\nFrom: Jaemin Koo\nSent: Tuesday\nreply no thanks"),
+    ).toBe("Yes");
+  });
+
+  it("flags a refusal", () => {
+    expect(toOutreachEvent({ ...message, text: "No thanks." })?.declined).toBe(true);
+    expect(
+      toOutreachEvent({ ...message, subject: "No thanks: Pico" })?.declined,
+    ).toBe(true);
+  });
+
+  it("separates bounces, delays and automatic answers", () => {
+    const from = "Mail Delivery Subsystem <mailer-daemon@googlemail.com>";
+    expect(
+      toOutreachEvent({ ...message, from, subject: "Delivery Status Notification (Failure)" })?.kind,
+    ).toBe("bounce");
+    expect(
+      toOutreachEvent({ ...message, from, subject: "Delivery Status Notification (Delay)" }),
+    ).toBeNull();
+    expect(
+      toOutreachEvent({ ...message, auto: true, text: "Out of office" })?.kind,
+    ).toBe("auto_reply");
+  });
+
+  it("rejects malformed input", () => {
+    expect(parseIncomingMessage({ ...message, at: "x" })).toBeNull();
+    expect(parseIncomingMessage({ ...message, slug: "../a" })).toBeNull();
+    expect(parseIncomingMessage(message)?.at).toBe("2026-12-23T01:51:00.000Z");
+    expect(parseRegistration({ code: "a" })).toBeNull();
+    expect(parseRegistration({ code: "a", firm_name: "A" })?.slug).toBeNull();
+  });
+});
