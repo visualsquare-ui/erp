@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ExternalLink, Search } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Mail, Search } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -204,7 +204,7 @@ function OutreachRow({
 
   return (
     <details className="group border-b border-[var(--border)] last:border-b-0">
-      <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-5 py-4 hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--coral)] lg:grid-cols-[minmax(0,1fr)_6rem_5rem_7rem_12rem_2rem] [&::-webkit-details-marker]:hidden">
+      <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-5 py-4 hover:bg-[#FAF9F8] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--coral)] lg:grid-cols-[minmax(0,1fr)_6rem_5rem_7rem_12rem_2rem] [&::-webkit-details-marker]:hidden">
         <span className="min-w-0">
           <span className="block font-semibold">{item.firm_name}</span>
           <span className="block text-sm text-[var(--muted)]">
@@ -225,89 +225,113 @@ function OutreachRow({
           <span className="text-[var(--muted)] lg:hidden">열람 </span>
           {views ?? "-"}
         </span>
-        <span className={`col-start-1 row-start-3 text-sm lg:col-start-auto lg:row-start-auto ${task ? "font-semibold" : "text-[var(--muted)]"} ${task?.urgent ? "text-[var(--coral-strong)]" : ""}`}>
+        <span className={`col-start-1 row-start-3 text-sm lg:col-start-auto lg:row-start-auto ${task?.urgent ? "font-semibold text-[var(--coral-strong)]" : task ? "" : "text-[var(--muted)]"}`}>
           {task?.label ?? (followUp ? `${day(followUp)} 후속 메일` : item.outcome ? "-" : "답 기다리기")}
         </span>
         <ChevronDown className="col-start-2 row-start-3 h-4 w-4 justify-self-end lg:col-start-auto lg:row-start-auto text-[var(--muted)] transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
       </summary>
 
-      <div className="grid gap-8 border-t border-[var(--border)] bg-[var(--surface)] px-5 py-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_18rem]">
-        <div className="space-y-4 text-sm leading-6">
-          <div>
-            <h3 className="font-semibold">연락처</h3>
-            <p>{item.contact_name ?? "담당자 모름"}</p>
-            <p className="break-all">{item.email ?? "이메일 주소 없음"}</p>
-            {item.website ? (
-              <Outside href={`http://${item.website}/`}>지금 사이트 {item.website}</Outside>
-            ) : null}
-          </div>
-          <div>
-            <h3 className="font-semibold">시안</h3>
-            {item.slug ? (
-              item.page_down_at ? (
-                <p className="text-[var(--muted)]">{day(item.page_down_at)}에 내렸습니다.</p>
-              ) : (
-                <>
-                  <Outside href={proposalUrl(item.slug)}>제안서 열기</Outside>
-                  <span className="flex gap-4">
-                    {["a", "b", "c"].map((design) => (
-                      <Outside key={design} href={proposalUrl(item.slug!, design)}>
-                        {design.toUpperCase()}안
-                      </Outside>
-                    ))}
-                  </span>
-                </>
-              )
-            ) : (
-              <p className="text-[var(--muted)]">제안서를 아직 올리지 않았습니다.</p>
-            )}
-          </div>
-        </div>
-
-        <div className="text-sm leading-6">
-          <h3 className="font-semibold">기록</h3>
-          {item.events.length === 0 ? (
-            <p className="text-[var(--muted)]">아직 기록이 없습니다.</p>
-          ) : (
-            <ol className="space-y-2">
-              {item.events.map((event) => (
-                <li key={event.id}>
-                  <span className="mr-2 tabular-nums text-[var(--muted)]">
-                    {day(event.occurred_at)} {clock.format(new Date(event.occurred_at))}
-                  </span>
-                  {event.kind === "view" && event.page && event.page !== "proposal"
-                    ? `${event.page.toUpperCase()}안 열어봄`
-                    : eventLabels[event.kind]}
-                  {event.snippet ? (
-                    <span className="mt-1 block break-words border-l-2 border-[var(--border-strong)] pl-3">
-                      {event.snippet}
-                    </span>
-                  ) : null}
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-
-        <div className="space-y-3">
+      <div className="grid gap-x-10 gap-y-8 border-t border-[var(--border)] px-5 pb-8 pt-6 text-sm lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,16rem)]">
+        <section>
+          <PanelTitle>연락처</PanelTitle>
+          <p className="font-medium">{item.contact_name ?? "담당자 모름"}</p>
+          <p className="mt-1 break-all text-[var(--muted)]">
+            {item.email ?? "이메일 주소 없음"}
+          </p>
+          {item.website ? (
+            <p className="mt-1">
+              <Outside href={`http://${item.website}/`} label={`지금 사이트 ${item.website}`}>
+                {item.website}
+              </Outside>
+            </p>
+          ) : null}
           {item.email ? (
             <a
               href={gmailUrl(item.email, stage === "ready")}
               target="_blank"
               rel="noopener noreferrer"
-              className={`ui-button w-full ${stage === "ready" ? "text-white!" : "ui-button-secondary"}`}
+              className="ui-button ui-button-secondary mt-5 gap-2 font-semibold!"
             >
-              {stage === "ready" ? "Gmail에서 초안 열기" : "Gmail에서 메일 보기"}
-              <ExternalLink className="ml-2 h-4 w-4" aria-hidden="true" />
+              <Mail className="h-4 w-4" aria-hidden="true" />
+              {stage === "ready" ? "Gmail 초안 열기" : "Gmail 대화 보기"}
             </a>
           ) : null}
-          <form action={updateOutreachAction} className="space-y-3">
+        </section>
+
+        <div className="min-w-0 space-y-8">
+          <section>
+            <PanelTitle
+              action={
+                item.slug && !item.page_down_at ? (
+                  <Outside href={proposalUrl(item.slug)}>제안서 보기</Outside>
+                ) : null
+              }
+            >
+              시안
+            </PanelTitle>
+            {!item.slug ? (
+              <p className="text-[var(--muted)]">제안서를 아직 올리지 않았습니다.</p>
+            ) : item.page_down_at ? (
+              <p className="text-[var(--muted)]">{day(item.page_down_at)}에 내렸습니다.</p>
+            ) : (
+              <ul className="grid grid-cols-3 gap-3">
+                {["a", "b", "c"].map((design) => (
+                  <li key={design}>
+                    <a
+                      href={proposalUrl(item.slug!, design)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group/design block focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--coral)]"
+                    >
+                      {/* The proposal page already serves this small screenshot. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`https://visualsquare.com/proposals/${item.slug}/img/${design}-desk.webp`}
+                        alt=""
+                        width={1440}
+                        height={1000}
+                        loading="lazy"
+                        className="aspect-[36/25] w-full border border-[var(--border)] bg-[var(--border)]/40 object-cover object-top transition-colors group-hover/design:border-[var(--foreground)]"
+                      />
+                      <span className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2">
+                        <span className="font-medium group-hover/design:text-[var(--coral-strong)]">
+                          {design.toUpperCase()}안
+                        </span>
+                        {item.viewed_designs.includes(design) ? (
+                          <span className="text-xs text-[var(--info)]">열어봄</span>
+                        ) : null}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section>
+            <PanelTitle>기록</PanelTitle>
+            <ol className="space-y-2.5">
+              {item.events.map((event) => (
+                <Record key={event.id} at={event.occurred_at} snippet={event.snippet}>
+                  {event.kind === "view" && event.page && event.page !== "proposal"
+                    ? `${event.page.toUpperCase()}안 열어봄`
+                    : eventLabels[event.kind]}
+                </Record>
+              ))}
+              <Record at={item.created_at}>제안 등록</Record>
+            </ol>
+          </section>
+        </div>
+
+        <section>
+          <PanelTitle>진행 관리</PanelTitle>
+          <form action={updateOutreachAction} className="space-y-4">
             <input type="hidden" name="proposal_id" value={item.id} />
-            <label className="block space-y-1.5 text-sm font-semibold">
-              결과
+            <label className="block space-y-1.5">
+              <span className="block text-[var(--muted)]">결과</span>
               <select
                 key={item.outcome}
-                className="ui-input font-normal!"
+                className="ui-input"
                 name="outcome"
                 defaultValue={item.outcome ?? ""}
               >
@@ -317,40 +341,92 @@ function OutreachRow({
                 <option value="on_hold">보류</option>
               </select>
             </label>
-            <label className="block space-y-1.5 text-sm font-semibold">
-              메모
-              <textarea className="ui-input min-h-20! font-normal!" name="memo" defaultValue={item.memo ?? ""} />
+            <label className="block space-y-1.5">
+              <span className="block text-[var(--muted)]">메모</span>
+              <textarea
+                className="ui-input block min-h-24! resize-y"
+                name="memo"
+                defaultValue={item.memo ?? ""}
+              />
             </label>
-            <button className="ui-button ui-button-secondary w-full">결과와 메모 저장</button>
+            <button className="ui-button ui-button-secondary font-semibold!">저장</button>
           </form>
           {stage === "won" && !item.converted_client_id ? (
-            <form action={convertOutreachAction}>
+            <form action={convertOutreachAction} className="mt-6">
               <input type="hidden" name="proposal_id" value={item.id} />
               <button className="ui-button w-full">고객과 Job 만들기</button>
             </form>
           ) : null}
           {stage === "lost" && item.slug && !item.page_down_at ? (
-            <form action={markOutreachPageDownAction}>
+            <form action={markOutreachPageDownAction} className="mt-6">
               <input type="hidden" name="proposal_id" value={item.id} />
               <button className="ui-button w-full">제안서를 내렸음</button>
             </form>
           ) : null}
-        </div>
+        </section>
       </div>
     </details>
   );
 }
 
-function Outside({ href, children }: { href: string; children: React.ReactNode }) {
+function PanelTitle({
+  action,
+  children,
+}: {
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mb-3 flex min-h-6 items-baseline justify-between gap-4">
+      <h3 className="font-semibold">{children}</h3>
+      {action}
+    </div>
+  );
+}
+
+function Record({
+  at,
+  snippet,
+  children,
+}: {
+  at: string;
+  snippet?: string | null;
+  children: React.ReactNode;
+}) {
+  return (
+    <li className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3">
+      <time dateTime={at} className="tabular-nums text-[var(--muted)]">
+        {day(at)} {clock.format(new Date(at))}
+      </time>
+      <div>
+        {children}
+        {snippet ? (
+          <p className="mt-1 break-words leading-6 text-[var(--muted)]">{snippet}</p>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+function Outside({
+  href,
+  label,
+  children,
+}: {
+  href: string;
+  label?: string;
+  children: React.ReactNode;
+}) {
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 font-semibold text-[var(--coral-strong)]! underline! underline-offset-4"
+      aria-label={label}
+      className="inline-flex items-center gap-1 break-all underline-offset-4 hover:text-[var(--coral-strong)]! hover:underline! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--coral)]"
     >
       {children}
-      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+      <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" aria-hidden="true" />
     </a>
   );
 }
