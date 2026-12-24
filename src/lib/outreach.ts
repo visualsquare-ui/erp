@@ -1,3 +1,5 @@
+import type { OutreachReading } from "@/lib/outreach-visits";
+
 export type OutreachOutcome = "won" | "lost" | "on_hold";
 export type OutreachStage =
   | "making"
@@ -55,7 +57,7 @@ export type OutreachStats = {
 };
 
 export type OutreachItem = OutreachProposalRow &
-  OutreachStats & { events: OutreachEventRow[] };
+  OutreachStats & { events: OutreachEventRow[]; reading: OutreachReading };
 
 export const EMPTY_OUTREACH_STATS: OutreachStats = {
   first_sent_at: null,

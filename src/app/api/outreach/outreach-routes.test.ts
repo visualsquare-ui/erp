@@ -78,4 +78,14 @@ describe("outreach view", () => {
       expect((await view(request)).status).toBe(204);
     expect(mocked).not.toHaveBeenCalled();
   });
+
+  it("passes a report on once and never the visitor's address", async () => {
+    const rpc = vi.fn(async () => ({ error: null }));
+    mocked.mockReturnValue({ rpc } as never);
+    expect((await view(visit({ slug: "a-1", page: "a", seconds: 12 }))).status).toBe(204);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      "record_outreach_visit",
+      expect.objectContaining({ p_slug: "a-1", p_page: "a", p_active_seconds: 12 }),
+    );
+  });
 });

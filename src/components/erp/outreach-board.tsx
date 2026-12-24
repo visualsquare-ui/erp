@@ -17,6 +17,15 @@ import {
   type OutreachItem,
   type OutreachStage,
 } from "@/lib/outreach";
+import {
+  formatSeconds,
+  summarizeReadings,
+  type OutreachClick,
+  type OutreachDevice,
+  type OutreachInterest,
+  type OutreachReading,
+  type OutreachSitting,
+} from "@/lib/outreach-visits";
 
 const stages: { value: OutreachStage; label: string; tone: string }[] = [
   { value: "making", label: "제작 중", tone: "border-dashed border-[var(--border-strong)] bg-white text-[var(--muted)]" },
@@ -37,6 +46,63 @@ const eventLabels: Record<OutreachEventRow["kind"], string> = {
   bounce: "메일 반송됨",
   view: "제안서 열어봄",
 };
+
+const interests: Record<OutreachInterest, { label: string; tone: string }> = {
+  high: { label: "관심 높음", tone: "text-[var(--coral-strong)]" },
+  some: { label: "관심 있음", tone: "text-[var(--info)]" },
+  low: { label: "잠깐 봄", tone: "text-[var(--muted)]" },
+};
+const devices: Record<OutreachDevice, string> = {
+  phone: "휴대폰",
+  tablet: "태블릿",
+  computer: "컴퓨터",
+};
+const clickLabels: Record<OutreachClick, string> = {
+  call: "전화번호 누름",
+  email: "이메일 답장 누름",
+  decline: "페이지 내려 달라는 링크 누름",
+  seo: "Seenu Tech 링크 누름",
+};
+const pageLabel = (page: string) =>
+  page === "proposal" ? "제안서" : `${page.toUpperCase()}안`;
+
+/** The facts behind an interest label, strongest first. */
+const getReasons = (reading: OutreachReading) =>
+  [
+    ...reading.clicks.map((click) => clickLabels[click]),
+    reading.days > 1
+      ? `${reading.days}일에 걸쳐 봄`
+      : reading.count > 1
+        ? `${reading.count}번 봄`
+        : null,
+    reading.browsers > 1 ? `기기 ${reading.browsers}대에서 봄` : null,
+    reading.designs.length > 0
+      ? `${reading.designs.map(({ design }) => design.toUpperCase()).join(", ")}안 봄`
+      : null,
+    reading.sawPrice ? "가격까지 봄" : null,
+    reading.seconds !== null ? `총 ${formatSeconds(reading.seconds)}` : null,
+  ].filter((reason) => reason !== null);
+
+const describeSitting = (sitting: OutreachSitting) =>
+  [
+    sitting.pages
+      .map(({ page, seconds, paths }) =>
+        [
+          pageLabel(page),
+          seconds === null ? null : formatSeconds(seconds),
+          paths > 1 ? `(${paths}쪽)` : null,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      )
+      .join(", "),
+    sitting.sawPrice ? "가격까지 봄" : null,
+    ...sitting.clicks.map((click) => clickLabels[click]),
+    sitting.device ? devices[sitting.device] : null,
+    sitting.letter ? "우편 QR" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 // en-US digits only: Korean day periods differ between Node and browsers.
 const date = new Intl.DateTimeFormat("en-US", {
@@ -97,7 +163,11 @@ export function OutreachBoard({
       label: "답을 기다리는 중",
       rows: shown
         .filter((row) => !row.task && !row.item.outcome && row.stage !== "making")
-        .sort((a, b) => getLastActivity(b.item) - getLastActivity(a.item)),
+        .sort(
+          (a, b) =>
+            b.item.reading.score - a.item.reading.score ||
+            getLastActivity(b.item) - getLastActivity(a.item),
+        ),
     },
     {
       label: "제작 중",
@@ -123,6 +193,7 @@ export function OutreachBoard({
 
   return (
     <section className="break-keep">
+      <ReadingSummary items={items} />
       <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-wrap gap-2" role="group" aria-label="단계로 거르기">
           {filters.map((filter) => (
@@ -202,17 +273,35 @@ function OutreachRow({
 }) {
   const badge = stages.find((option) => option.value === stage)!;
   const followUp = getFollowUpDate(item);
+  const { reading } = item;
+  // "잠깐 봄" is a claim about time, so it needs a measured time.
+  const interest =
+    reading.interest && (reading.interest !== "low" || reading.seconds !== null)
+      ? interests[reading.interest]
+      : null;
   const views =
-    item.view_count > 0 || item.viewed_designs.length > 0
+    reading.count > 0
       ? [
-          item.view_count > 0 ? `${item.view_count}번` : null,
-          item.viewed_designs.length > 0
-            ? `${item.viewed_designs.map((design) => design.toUpperCase()).join(", ")}안`
-            : null,
+          `${reading.count}번`,
+          reading.seconds === null ? null : formatSeconds(reading.seconds),
         ]
           .filter(Boolean)
           .join(" · ")
       : null;
+  const records = [
+    ...item.events.map((event) => ({
+      id: event.id,
+      at: event.occurred_at,
+      label: eventLabels[event.kind],
+      snippet: event.snippet,
+    })),
+    ...reading.sittings.slice(0, 20).map((sitting) => ({
+      id: sitting.id,
+      at: sitting.at,
+      label: sitting.automatic ? "자동 검사로 보이는 열람" : "제안 열어봄",
+      snippet: describeSitting(sitting),
+    })),
+  ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 
   return (
     <details className="group border-b border-[var(--border)] last:border-b-0">
@@ -236,6 +325,11 @@ function OutreachRow({
         <span className={`col-start-2 row-start-2 text-right text-sm tabular-nums lg:col-start-auto lg:row-start-auto lg:text-left ${views ? "" : "hidden lg:block"}`}>
           <span className="text-[var(--muted)] lg:hidden">열람 </span>
           {views ?? "-"}
+          {interest ? (
+            <span className={`block text-xs font-semibold ${interest.tone}`}>
+              {interest.label}
+            </span>
+          ) : null}
         </span>
         <span className={`col-start-1 row-start-3 text-sm lg:col-start-auto lg:row-start-auto ${task?.urgent ? "font-semibold text-[var(--coral-strong)]" : task ? "" : "text-[var(--muted)]"}`}>
           {task?.label ?? (followUp ? `${day(followUp)} 후속 메일` : stage === "making" ? "제안서 올라가면 보내기" : item.outcome ? "-" : "답 기다리기")}
@@ -309,9 +403,7 @@ function OutreachRow({
                         <span className="font-medium group-hover/design:text-[var(--coral-strong)]">
                           {design.toUpperCase()}안
                         </span>
-                        {item.viewed_designs.includes(design) ? (
-                          <span className="text-xs text-[var(--info)]">열어봄</span>
-                        ) : null}
+                        <DesignView reading={reading} design={design} />
                       </span>
                     </a>
                   </li>
@@ -320,14 +412,41 @@ function OutreachRow({
             )}
           </section>
 
+          {reading.count > 0 ? (
+            <section>
+              <PanelTitle>열람 분석</PanelTitle>
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+                <Fact label="관심도">{interest?.label ?? "측정 전"}</Fact>
+                <Fact label="본 시간">
+                  {reading.seconds === null ? "측정 전" : formatSeconds(reading.seconds)}
+                </Fact>
+                <Fact label="방문">
+                  {reading.count}번{reading.days > 1 ? `, ${reading.days}일` : ""}
+                </Fact>
+                <Fact label="제안서 읽은 깊이">
+                  {reading.proposalScroll === null ? "측정 전" : `${reading.proposalScroll}%`}
+                </Fact>
+                <Fact label="가격 부분">
+                  {reading.sawPrice ? "봄" : reading.proposalScroll === null ? "측정 전" : "못 봄"}
+                </Fact>
+                <Fact label="기기">
+                  {reading.browsers > 0 ? `${reading.browsers}대` : "측정 전"}
+                </Fact>
+              </dl>
+              {reading.clicks.length > 0 ? (
+                <p className="mt-4 font-medium text-[var(--coral-strong)]">
+                  {reading.clicks.map((click) => clickLabels[click]).join(", ")}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+
           <section>
             <PanelTitle>기록</PanelTitle>
             <ol className="space-y-2.5">
-              {item.events.map((event) => (
-                <Record key={event.id} at={event.occurred_at} snippet={event.snippet}>
-                  {event.kind === "view" && event.page && event.page !== "proposal"
-                    ? `${event.page.toUpperCase()}안 열어봄`
-                    : eventLabels[event.kind]}
+              {records.map((record) => (
+                <Record key={record.id} at={record.at} snippet={record.snippet}>
+                  {record.label}
                 </Record>
               ))}
               <Record at={item.created_at}>제안 등록</Record>
@@ -378,6 +497,110 @@ function OutreachRow({
         </section>
       </div>
     </details>
+  );
+}
+
+/** Who to contact first, and what the proposals as a whole are telling us. */
+function ReadingSummary({ items }: { items: OutreachItem[] }) {
+  const summary = summarizeReadings(items);
+  if (summary.total.sent === 0) return null;
+  const first = items
+    .filter(
+      (item) =>
+        !item.outcome &&
+        !item.last_reply_at &&
+        (item.reading.interest === "high" || item.reading.interest === "some"),
+    )
+    .sort((a, b) => b.reading.score - a.reading.score)
+    .slice(0, 5);
+
+  return (
+    <section aria-label="열람 분석" className="ui-card mb-8 grid gap-x-10 gap-y-8 p-5 text-sm lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div>
+        <PanelTitle>먼저 연락할 곳</PanelTitle>
+        {first.length === 0 ? (
+          <p className="text-[var(--muted)]">아직 시안까지 자세히 본 업체가 없습니다.</p>
+        ) : (
+          <ol className="space-y-3">
+            {first.map((item) => (
+              <li key={item.id}>
+                <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="font-medium">{item.firm_name}</span>
+                  <span className={`text-xs font-semibold ${interests[item.reading.interest!].tone}`}>
+                    {interests[item.reading.interest!].label}
+                  </span>
+                </span>
+                <span className="block text-[var(--muted)]">
+                  {getReasons(item.reading).join(" · ")}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+      <div className="min-w-0 space-y-6">
+        <div>
+          <PanelTitle>업종별 반응</PanelTitle>
+          <table className="w-full tabular-nums">
+            <thead>
+              <tr className="text-xs text-[var(--muted)]">
+                <th scope="col" className="pb-2 text-left font-semibold">업종</th>
+                {["보냄", "열어봄", "시안 봄", "답장"].map((label) => (
+                  <th key={label} scope="col" className="whitespace-nowrap pb-2 pl-3 text-right font-semibold">{label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {[...(summary.trades.length > 1 ? summary.trades : []), summary.total].map((row) => (
+                <tr key={row.label} className="border-t border-[var(--border)] [&:last-child>*]:font-semibold">
+                  <th scope="row" className="py-1.5 pr-2 text-left font-normal">{row.label}</th>
+                  <td className="text-right">{row.sent}</td>
+                  <td className="text-right">{row.opened}</td>
+                  <td className="text-right">{row.design}</td>
+                  <td className="text-right">{row.replied}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <PanelTitle>시안별 반응</PanelTitle>
+          <dl className="grid grid-cols-3 gap-4">
+            {summary.designs.map(({ design, firms, average }) => (
+              <Fact key={design} label={`${design.toUpperCase()}안`}>
+                {firms}곳{average === null ? "" : ` · 평균 ${formatSeconds(average)}`}
+              </Fact>
+            ))}
+          </dl>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function DesignView({
+  reading,
+  design,
+}: {
+  reading: OutreachReading;
+  design: string;
+}) {
+  const view = reading.designs.find((row) => row.design === design);
+  if (!view) return null;
+  return (
+    <span className="text-xs tabular-nums text-[var(--info)]">
+      {view.seconds === null ? "열어봄" : formatSeconds(view.seconds)}
+      {view.paths > 1 ? `, ${view.paths}쪽` : ""}
+    </span>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-[var(--muted)]">{label}</dt>
+      <dd className="mt-0.5 font-medium tabular-nums">{children}</dd>
+    </div>
   );
 }
 

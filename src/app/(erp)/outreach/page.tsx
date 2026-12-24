@@ -12,7 +12,7 @@ export default async function OutreachPage() {
     <AppShell userEmail={user.email ?? "Staff"} activePath="/outreach">
       <PageHeader
         title="제안 현황"
-        description="먼저 연락한 업체의 시안과 진행 상황입니다. 발송, 열람, 답장은 자동으로 기록됩니다. 열람은 메일 보안 프로그램이 연 것일 수 있어 참고용입니다."
+        description="먼저 연락한 업체의 시안과 진행 상황입니다. 발송, 열람, 답장은 자동으로 기록됩니다. 열람은 어느 업체의 링크가 열렸는지를 뜻하고, 누가 열었는지는 알 수 없습니다."
       />
       {setupError ? (
         <div className="ui-card border-[#d8c2bd] bg-[#fff8f6] p-6 text-sm leading-6">
