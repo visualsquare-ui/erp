@@ -1,5 +1,6 @@
 export type OutreachOutcome = "won" | "lost" | "on_hold";
 export type OutreachStage =
+  | "making"
   | "ready"
   | "sent"
   | "viewed"
@@ -75,7 +76,8 @@ export const CLOSE_AFTER_DAYS = 14;
 const DAY = 24 * 60 * 60 * 1000;
 const time = (value: string | null) => (value ? new Date(value).getTime() : 0);
 
-type StageInput = Pick<OutreachProposalRow, "outcome"> & OutreachStats;
+type StageInput = Pick<OutreachProposalRow, "outcome" | "slug"> &
+  OutreachStats;
 
 export function getOutreachStage(item: StageInput): OutreachStage {
   if (item.outcome) return item.outcome;
@@ -83,7 +85,9 @@ export function getOutreachStage(item: StageInput): OutreachStage {
   if (item.last_bounce_at && time(item.last_bounce_at) >= time(item.last_sent_at))
     return "bounced";
   if (item.last_view_at) return "viewed";
-  return item.first_sent_at ? "sent" : "ready";
+  if (item.first_sent_at) return "sent";
+  // A firm is registered with a slug only once its proposal page is built.
+  return item.slug ? "ready" : "making";
 }
 
 /** When a firm last moved: we wrote, they opened a design, or they answered. */
@@ -103,7 +107,6 @@ export function getOutreachTask(
   item: StageInput &
     Pick<
       OutreachProposalRow,
-      | "slug"
       | "email"
       | "outcome_at"
       | "page_down_at"
@@ -120,7 +123,7 @@ export function getOutreachTask(
       Math.max(time(item.outcome_at), time(item.last_sent_at))
   )
     return { label: "답장하기", urgent: true };
-  if (stage === "on_hold") return null;
+  if (stage === "on_hold" || stage === "making") return null;
   if (stage === "won")
     return item.converted_client_id
       ? null

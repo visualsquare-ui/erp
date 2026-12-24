@@ -45,6 +45,15 @@ describe("stage and next task", () => {
     expect(getOutreachStage({ ...sent, outcome: "on_hold" })).toBe("on_hold");
   });
 
+  it("does not ask to send mail before the proposal page exists", () => {
+    const making = { ...base, slug: null };
+    expect(getOutreachStage(making)).toBe("making");
+    expect(getOutreachTask(making, now)).toBeNull();
+    expect(getOutreachStage({ ...making, outcome: "on_hold" })).toBe("on_hold");
+    expect(getOutreachStage({ ...sent, slug: null })).toBe("sent");
+    expect(getOutreachTask(base, now)?.label).toBe("Gmail에서 보내기");
+  });
+
   it("clears a bounce once the mail is sent again", () => {
     const bounced = { ...sent, last_bounce_at: "2026-12-23T01:52:00Z" };
     expect(getOutreachStage(bounced)).toBe("bounced");

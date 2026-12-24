@@ -19,6 +19,7 @@ import {
 } from "@/lib/outreach";
 
 const stages: { value: OutreachStage; label: string; tone: string }[] = [
+  { value: "making", label: "제작 중", tone: "border-dashed border-[var(--border-strong)] bg-white text-[var(--muted)]" },
   { value: "ready", label: "준비됨", tone: "border-[var(--border-strong)] bg-white text-[var(--muted)]" },
   { value: "sent", label: "보냄", tone: "border-[var(--border-strong)] bg-[#F4F2EE] text-[var(--foreground)]" },
   { value: "viewed", label: "열어봄", tone: "border-[var(--info)]/30 bg-[#EDF5FA] text-[var(--info)]" },
@@ -95,8 +96,12 @@ export function OutreachBoard({
     {
       label: "답을 기다리는 중",
       rows: shown
-        .filter((row) => !row.task && !row.item.outcome)
+        .filter((row) => !row.task && !row.item.outcome && row.stage !== "making")
         .sort((a, b) => getLastActivity(b.item) - getLastActivity(a.item)),
+    },
+    {
+      label: "제작 중",
+      rows: shown.filter((row) => row.stage === "making"),
     },
     {
       label: "보류와 종료",
@@ -233,7 +238,7 @@ function OutreachRow({
           {views ?? "-"}
         </span>
         <span className={`col-start-1 row-start-3 text-sm lg:col-start-auto lg:row-start-auto ${task?.urgent ? "font-semibold text-[var(--coral-strong)]" : task ? "" : "text-[var(--muted)]"}`}>
-          {task?.label ?? (followUp ? `${day(followUp)} 후속 메일` : item.outcome ? "-" : "답 기다리기")}
+          {task?.label ?? (followUp ? `${day(followUp)} 후속 메일` : stage === "making" ? "제안서 올라가면 보내기" : item.outcome ? "-" : "답 기다리기")}
         </span>
         <ChevronDown className="col-start-2 row-start-3 h-4 w-4 justify-self-end lg:col-start-auto lg:row-start-auto text-[var(--muted)] transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
       </summary>
@@ -252,7 +257,7 @@ function OutreachRow({
               </Outside>
             </p>
           ) : null}
-          {item.email ? (
+          {item.email && stage !== "making" ? (
             <a
               href={gmailUrl(item.email, stage === "ready")}
               target="_blank"
