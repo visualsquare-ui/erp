@@ -551,7 +551,7 @@ function ReadingSummary({ items }: { items: OutreachItem[] }) {
               </tr>
             </thead>
             <tbody>
-              {[...(summary.trades.length > 1 ? summary.trades : []), summary.total].map((row) => (
+              {[...(summary.fields.length > 1 ? summary.fields : []), summary.total].map((row) => (
                 <tr key={row.label} className="border-t border-[var(--border)] [&:last-child>*]:font-semibold">
                   <th scope="row" className="py-1.5 pr-2 text-left font-normal">{row.label}</th>
                   <td className="text-right">{row.sent}</td>

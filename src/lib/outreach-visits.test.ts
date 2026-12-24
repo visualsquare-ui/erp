@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   formatSeconds,
+  getField,
   getSittings,
   parseVisitReport,
   readVisits,
@@ -156,7 +157,7 @@ describe("interest", () => {
 });
 
 describe("summary", () => {
-  it("counts firms by trade and averages time per design", () => {
+  it("counts firms by field and averages time per design", () => {
     const at = "2026-12-23T20:00:00Z";
     const item = (trade: string, ...visits: OutreachVisitRow[]) => ({
       trade,
@@ -165,18 +166,24 @@ describe("summary", () => {
       reading: readVisits(visits, [SENT]),
     });
     const summary = summarizeReadings([
-      item("Law", row(at, { page: "a", active_seconds: 100 })),
-      item("Law", row(at, { page: "a", active_seconds: 200 })),
-      item("CPA", row(at)),
-      { ...item("CPA"), first_sent_at: null },
+      item("이민", row(at, { page: "a", active_seconds: 100 })),
+      item("상속·세무·사업·부동산", row(at, { page: "a", active_seconds: 200 })),
+      item("회계(로펌·비영리)", row(at)),
+      { ...item("치과"), first_sent_at: null },
     ]);
     expect(summary.total).toMatchObject({ sent: 3, opened: 3, design: 2, replied: 0 });
-    expect(summary.trades.map((trade) => [trade.label, trade.sent])).toEqual([
-      ["Law", 2],
-      ["CPA", 1],
+    expect(summary.fields.map((field) => [field.label, field.sent])).toEqual([
+      ["법률", 2],
+      ["회계·세무", 1],
     ]);
     expect(summary.designs[0]).toEqual({ design: "a", firms: 2, average: 150 });
     expect(summary.designs[1].average).toBeNull();
+  });
+
+  it("puts free-form trades into fields", () => {
+    expect(
+      ["방문 수의사", "맞춤 가구·주방", "세무 대리(CPA)", "세무·상속", null].map(getField),
+    ).toEqual(["의료", "건축·주방", "회계·세무", "법률", "업종 없음"]);
   });
 
   it("writes durations in Korean", () => {
