@@ -271,12 +271,16 @@ export type OutreachSummaryRow = {
   replied: number;
 };
 
+/** Every field, in the order the list shows them. */
+export const FIELDS = ["법률", "회계·세무", "의료", "건축·주방", "업종 없음"] as const;
+export type OutreachField = (typeof FIELDS)[number];
+
 /** Trades are written freely, almost one per firm, so firms are compared by field. */
-export function getField(trade: string | null): string {
+export function getField(trade: string | null): OutreachField {
   if (!trade) return "업종 없음";
   if (/진료|수의|소아과|치과|피부과|카이로|내과|병원|의원/.test(trade)) return "의료";
-  if (/건축|가구|주방/.test(trade)) return "건축·주방";
-  if (/회계|CPA|세금|^세무\(/.test(trade)) return "회계·세무";
+  if (/건축|가구|주방|목공|구조 엔지니어/.test(trade)) return "건축·주방";
+  if (/회계|CPA|세금|기장|부키핑|^세무\(|^세무·사업 서비스/.test(trade)) return "회계·세무";
   return "법률";
 }
 

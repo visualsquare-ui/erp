@@ -18,10 +18,13 @@ import {
   type OutreachStage,
 } from "@/lib/outreach";
 import {
+  FIELDS,
   formatSeconds,
+  getField,
   summarizeReadings,
   type OutreachClick,
   type OutreachDevice,
+  type OutreachField,
   type OutreachInterest,
   type OutreachReading,
   type OutreachSitting,
@@ -136,23 +139,27 @@ export function OutreachBoard({
   now: string;
 }) {
   const [stage, setStage] = useState<OutreachStage | "all">("all");
+  const [field, setField] = useState<OutreachField | "all">("all");
+  const [byField, setByField] = useState(false);
   const [query, setQuery] = useState("");
   const today = new Date(now);
   const rows = items.map((item) => ({
     item,
     stage: getOutreachStage(item),
+    field: getField(item.trade),
     task: getOutreachTask(item, today),
   }));
   const words = query.trim().toLowerCase();
-  const shown = rows.filter(
-    (row) =>
-      (stage === "all" || row.stage === stage) &&
-      [row.item.firm_name, row.item.contact_name, row.item.email, row.item.city, row.item.trade, row.item.memo]
-        .join(" ")
-        .toLowerCase()
-        .includes(words),
+  const found = rows.filter((row) =>
+    [row.item.firm_name, row.item.contact_name, row.item.email, row.item.city, row.item.trade, row.item.memo]
+      .join(" ")
+      .toLowerCase()
+      .includes(words),
   );
-  const groups = [
+  const inStage = found.filter((row) => stage === "all" || row.stage === stage);
+  const inField = found.filter((row) => field === "all" || row.field === field);
+  const shown = inStage.filter((row) => field === "all" || row.field === field);
+  const byTask = [
     {
       label: "지금 할 일",
       rows: shown
@@ -181,37 +188,51 @@ export function OutreachBoard({
           (b.item.outcome_at ?? "").localeCompare(a.item.outcome_at ?? ""),
         ),
     },
-  ].filter((group) => group.rows.length > 0);
-  const filters = [
-    { value: "all" as const, label: "전체", count: rows.length },
+  ];
+  // Inside a field, firms keep the order they have in the list by task.
+  const inOrder = byTask.flatMap((group) => group.rows);
+  const groups = (
+    byField
+      ? FIELDS.map((label) => ({
+          label,
+          rows: inOrder.filter((row) => row.field === label),
+        }))
+      : byTask
+  ).filter((group) => group.rows.length > 0);
+  // Each row of buttons counts what a click on it would show.
+  const stageFilters = [
+    { value: "all" as const, label: "전체", count: inField.length },
     ...stages.map(({ value, label }) => ({
       value,
       label,
-      count: rows.filter((row) => row.stage === value).length,
+      count: inField.filter((row) => row.stage === value).length,
     })),
-  ].filter(({ value, count }) => count > 0 || value === "all" || value === stage);
+  ].filter(({ value }) => value === "all" || value === stage || rows.some((row) => row.stage === value));
+  const fieldFilters = [
+    { value: "all" as const, label: "전체", count: inStage.length },
+    ...FIELDS.map((value) => ({
+      value,
+      label: value,
+      count: inStage.filter((row) => row.field === value).length,
+    })),
+  ].filter(({ value }) => value === "all" || value === field || rows.some((row) => row.field === value));
 
   return (
     <section className="break-keep">
       <ReadingSummary items={items} />
-      <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="단계로 거르기">
-          {filters.map((filter) => (
-            <button
-              key={filter.value}
-              type="button"
-              aria-pressed={stage === filter.value}
-              onClick={() => setStage(filter.value)}
-              className={`inline-flex min-h-10 items-center gap-2 border px-3 text-sm! font-semibold! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--coral)] ${
-                stage === filter.value
-                  ? "border-[var(--coral)] bg-[var(--coral-quiet)] text-[var(--coral-strong)]"
-                  : "border-[var(--border)] bg-white text-[var(--muted)] hover:text-[var(--foreground)]"
-              }`}
-            >
-              {filter.label}
-              <span className="tabular-nums">{filter.count}</span>
-            </button>
-          ))}
+      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div className="space-y-2">
+          <FilterRow label="업종" options={fieldFilters} value={field} onChange={setField} />
+          <FilterRow label="단계" options={stageFilters} value={stage} onChange={setStage} />
+          <FilterRow
+            label="묶기"
+            options={[
+              { value: "task" as const, label: "할 일별" },
+              { value: "field" as const, label: "업종별" },
+            ]}
+            value={byField ? "field" : "task"}
+            onChange={(value) => setByField(value === "field")}
+          />
         </div>
         <label className="relative block md:w-64">
           <span className="sr-only">업체 찾기</span>
@@ -259,6 +280,46 @@ export function OutreachBoard({
         </div>
       )}
     </section>
+  );
+}
+
+function FilterRow<Value extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: Value; label: string; count?: number }[];
+  value: Value;
+  onChange: (value: Value) => void;
+}) {
+  return (
+    <div className="flex items-start gap-3" role="group" aria-label={label}>
+      <span className="w-8 shrink-0 pt-2.5 text-sm text-[var(--muted)]" aria-hidden="true">
+        {label}
+      </span>
+      <div className="flex flex-wrap gap-2">
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={value === option.value}
+            onClick={() => onChange(option.value)}
+            className={`inline-flex min-h-10 items-center gap-2 border px-3 text-sm! font-semibold! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--coral)] ${
+              value === option.value
+                ? "border-[var(--coral)] bg-[var(--coral-quiet)] text-[var(--coral-strong)]"
+                : "border-[var(--border)] bg-white text-[var(--muted)] hover:text-[var(--foreground)]"
+            }`}
+          >
+            {option.label}
+            {option.count === undefined ? null : (
+              <span className="tabular-nums">{option.count}</span>
+            )}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
