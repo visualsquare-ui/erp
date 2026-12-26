@@ -23,7 +23,7 @@ export function PageHeader({
           {title}
         </h1>
         {description ? (
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--muted)]">
+          <p className="mt-2 max-w-3xl break-keep text-sm leading-6 text-[var(--muted)]">
             {description}
           </p>
         ) : null}
