@@ -36,6 +36,11 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* The page behind an open menu stays where it is. */
+html:has(.erp-menu[open]) {
+  overflow: hidden;
+}
+
 body {
   margin: 0;
   background: var(--background);
