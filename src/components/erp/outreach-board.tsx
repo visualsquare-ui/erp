@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowUpRight, ChevronDown, Mail, Search } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Eye, Mail, Search } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
 import {
@@ -103,6 +104,7 @@ const describeSitting = (sitting: OutreachSitting) =>
     ...sitting.clicks.map((click) => clickLabels[click]),
     sitting.device ? devices[sitting.device] : null,
     sitting.letter ? "우편 QR" : null,
+    sitting.email ? "메일 링크" : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -422,6 +424,16 @@ function OutreachRow({
               <Mail className="h-4 w-4" aria-hidden="true" />
               {stage === "ready" ? "Gmail 초안 열기" : "Gmail 대화 보기"}
             </a>
+          ) : null}
+          {stage === "ready" ? (
+            <Link
+              href={`/outreach/${item.id}/email`}
+              prefetch={false}
+              className="ui-button ui-button-secondary mt-3 gap-2 font-semibold!"
+            >
+              <Eye className="h-4 w-4" aria-hidden="true" />
+              1차 메일 미리보기
+            </Link>
           ) : null}
         </section>
 

@@ -16,7 +16,7 @@ export type OutreachVisitRow = {
   saw_price: boolean;
   clicks: string[];
   device: OutreachDevice | null;
-  via: "letter" | null;
+  via: "letter" | "email" | null;
   browser: string | null;
 };
 
@@ -59,7 +59,7 @@ export function parseVisitReport(value: unknown) {
       ? CLICKS.filter((click) => (v.clicks as unknown[]).includes(click))
       : [],
     p_device: pick("device", DEVICES),
-    p_via: pick("via", ["letter"]),
+    p_via: pick("via", ["letter", "email"]),
     p_browser: uuid("browser"),
   };
 }
@@ -79,6 +79,7 @@ export type OutreachSitting = {
   clicks: OutreachClick[];
   device: OutreachDevice | null;
   letter: boolean;
+  email: boolean;
   browser: string | null;
   /** Opened right after our mail and left at once: most likely a mail scanner. */
   automatic: boolean;
@@ -157,6 +158,7 @@ export function getSittings(
         ) as OutreachClick[],
         device: rows.find((row) => row.device)?.device ?? null,
         letter: rows.some((row) => row.via === "letter"),
+        email: rows.some((row) => row.via === "email"),
         browser: rows[0].browser,
         automatic:
           (seconds ?? 0) < SCAN_SECONDS &&

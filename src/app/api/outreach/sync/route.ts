@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import {
@@ -6,31 +5,13 @@ import {
   parseRegistration,
   toOutreachEvent,
 } from "@/lib/outreach";
+import { rejectUnauthorized } from "@/lib/outreach-auth";
 import { createServiceClient } from "@/lib/supabase/service";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const MAX_ITEMS = 500;
-
-function rejectUnauthorized(request: Request) {
-  const secret = process.env.OUTREACH_SYNC_SECRET;
-
-  if (!secret) {
-    return NextResponse.json(
-      { error: "OUTREACH_SYNC_SECRET is not configured." },
-      { status: 500 },
-    );
-  }
-
-  const expected = Buffer.from(`Bearer ${secret}`);
-  const received = Buffer.from(request.headers.get("authorization") ?? "");
-
-  return expected.length === received.length &&
-    timingSafeEqual(expected, received)
-    ? null
-    : NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-}
 
 function fail(label: string, error: { code?: string; message: string }) {
   console.error(label, { code: error.code, message: error.message });

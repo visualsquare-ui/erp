@@ -34,6 +34,19 @@ const row = (
 });
 
 describe("visit reports", () => {
+  it("tells email visits from letter visits and unknown sources", () => {
+    const via = (value: unknown) =>
+      parseVisitReport({ slug: "yee-d43ee2", page: "proposal", via: value })?.p_via;
+    expect([via("email"), via("letter"), via("ad"), via(undefined)]).toEqual([
+      "email",
+      "letter",
+      null,
+      null,
+    ]);
+    const [sitting] = getSittings([row(SENT, { via: "email" })], [SENT]);
+    expect(sitting).toMatchObject({ email: true, letter: false });
+  });
+
   it("keeps only known values within their limits", () => {
     expect(
       parseVisitReport({
