@@ -1,18 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { getLoginRedirectPath } from "@/lib/auth-routes";
-import {
-  EMPTY_OUTREACH_STATS,
-  type OutreachEventRow,
-  type OutreachItem,
-  type OutreachProposalRow,
-  type OutreachStats,
-} from "@/lib/outreach";
-import {
-  readVisits,
-  toViewStats,
-  type OutreachVisitRow,
-} from "@/lib/outreach-visits";
+import { readOutreachItems } from "@/lib/outreach-items";
 import { createClient } from "@/lib/supabase/server";
 import type {
   AccountTransactionRow,
@@ -169,74 +158,13 @@ export async function getLeadsPageData() {
 
 export async function getOutreachPageData() {
   const { user, supabase } = await getAuthedSupabase("/outreach");
-  const [proposalsResult, statsResult] = await Promise.all([
-    supabase
-      .from("outreach_proposals")
-      .select(
-        "*, outreach_events(id, kind, occurred_at, page, snippet), outreach_visits(id, page, path, started_at, last_seen_at, active_seconds, scroll_pct, saw_price, clicks, device, via, browser)",
-      )
-      // Visits come from outreach_visits. The old view events are copies of them.
-      .neq("outreach_events.kind", "view")
-      .order("created_at", { ascending: false })
-      .order("occurred_at", {
-        ascending: false,
-        referencedTable: "outreach_events",
-      })
-      .limit(12, { referencedTable: "outreach_events" })
-      .order("started_at", {
-        ascending: false,
-        referencedTable: "outreach_visits",
-      })
-      .limit(300, { referencedTable: "outreach_visits" }),
-    supabase.from("outreach_proposal_stats").select("*"),
-  ]);
-  const setupError = proposalsResult.error?.message.includes(
-    "public.outreach_proposals",
-  )
+  const { items, error } = await readOutreachItems(supabase);
+  const setupError = error?.message.includes("public.outreach_proposals")
     ? "Supabase에 outreach_proposals 테이블이 아직 없습니다. supabase/migrations/202612220001_outreach_proposals.sql 을 실행해 주세요."
     : null;
+  if (!setupError) throwIfSupabaseError(error, "제안 현황 조회 실패");
 
-  if (!setupError) {
-    throwIfSupabaseError(proposalsResult.error, "제안 현황 조회 실패");
-    throwIfSupabaseError(statsResult.error, "제안 기록 조회 실패");
-  }
-
-  const statsById = new Map(
-    ((statsResult.data ?? []) as (OutreachStats & { proposal_id: string })[]).map(
-      (stats) => [stats.proposal_id, stats],
-    ),
-  );
-  const rows = (proposalsResult.data ?? []) as (OutreachProposalRow & {
-    outreach_events: OutreachEventRow[];
-    outreach_visits: OutreachVisitRow[];
-  })[];
-
-  return {
-    user,
-    items: rows.map(
-      ({ outreach_events, outreach_visits, ...row }): OutreachItem => {
-        const stats = { ...EMPTY_OUTREACH_STATS, ...statsById.get(row.id) };
-        const reading = readVisits(
-          outreach_visits,
-          [
-            stats.first_sent_at,
-            stats.last_sent_at,
-            ...outreach_events
-              .filter((event) => event.kind === "sent")
-              .map((event) => event.occurred_at),
-          ].filter((at) => at !== null),
-        );
-        return {
-          ...stats,
-          ...toViewStats(reading),
-          ...row,
-          events: outreach_events,
-          reading,
-        };
-      },
-    ),
-    setupError,
-  };
+  return { user, items, setupError };
 }
 
 export async function getClientsPageData() {

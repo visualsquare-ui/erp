@@ -27,9 +27,9 @@ if (slugs.length === 0) {
 // known from the lists this folder keeps, so nobody gets a second draft.
 const drafted = new Map();
 for (const file of fs.readdirSync(mailDir).filter((name) => name.endsWith(".json"))) {
-  const list = JSON.parse(fs.readFileSync(path.join(mailDir, file), "utf8"));
-  if (Array.isArray(list))
-    for (const row of list) if (row?.slug) drafted.set(row.slug, file);
+  // Found by name, since some working files here are several lists in a row.
+  const text = fs.readFileSync(path.join(mailDir, file), "utf8");
+  for (const [, slug] of text.matchAll(/"slug"\s*:\s*"([^"]+)"/g)) drafted.set(slug, file);
 }
 
 const imageDir = path.join(mailDir, "first");

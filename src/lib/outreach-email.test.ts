@@ -24,7 +24,8 @@ const unnamed = {
 };
 const READY: ProposalAssets = {
   namesFirm: true,
-  image: true,
+  images: { a: true, b: true, c: true },
+  options: [],
   designs: { a: true, b: true, c: true },
 };
 const candidate = (
@@ -193,7 +194,7 @@ describe("holding one firm's first email", () => {
   it("holds when a page, the image or a design is missing or cannot be read", () => {
     expect(holds({}, null)).toContain("확인하지 못했습니다");
     expect(holds({}, { ...READY, namesFirm: false })).toContain("이 회사명이 없습니다");
-    expect(holds({}, { ...READY, image: false })).toContain("Design A 미리보기");
+    expect(holds({}, { ...READY, images: { ...READY.images, a: false } })).toContain("Design A 미리보기");
     expect(
       holds({}, { ...READY, designs: { a: true, b: false, c: false } }),
     ).toContain("준비되지 않은 디자인이 있습니다: B, C");

@@ -1,4 +1,5 @@
-import type { OutreachReading } from "@/lib/outreach-visits";
+import { addBusinessDays, newYorkDate, toMailingDay } from "@/lib/business-days";
+import { getFirstLook, type OutreachReading } from "@/lib/outreach-visits";
 
 export type OutreachOutcome = "won" | "lost" | "on_hold";
 export type OutreachStage =
@@ -71,8 +72,9 @@ export const EMPTY_OUTREACH_STATS: OutreachStats = {
   viewed_designs: [],
 };
 
-/** Days without an answer before the one follow-up, then before closing. */
-export const FOLLOW_UP_DAYS = 5;
+/** Working days before the second email: after they looked, or after we wrote. */
+export const FOLLOW_UP_DAYS = { a: 2, b: 4 } as const;
+/** Days without an answer to the second email before closing. */
 export const CLOSE_AFTER_DAYS = 14;
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -113,7 +115,8 @@ export function getOutreachTask(
       | "outcome_at"
       | "page_down_at"
       | "converted_client_id"
-    >,
+    > &
+    Pick<OutreachItem, "reading">,
   now = new Date(),
 ): OutreachTask | null {
   const stage = getOutreachStage(item);
@@ -147,20 +150,49 @@ export function getOutreachTask(
   }
 
   const quietDays = (now.getTime() - time(item.last_sent_at)) / DAY;
-  if (item.sent_count < 2)
-    return quietDays >= FOLLOW_UP_DAYS
-      ? { label: "후속 메일 보내기", urgent: false }
+  if (item.sent_count < 2) {
+    if (item.reading.clicks.includes("decline"))
+      return { label: "거절 단추를 누름, 확인", urgent: true };
+    const followUp = getFollowUp(item);
+    return followUp && followUp.due <= newYorkDate(now)
+      ? {
+          label: `2차 메일 보내기 (${FOLLOW_UP_LABELS[followUp.kind]})`,
+          urgent: followUp.kind === "a",
+        }
       : null;
+  }
   return quietDays >= CLOSE_AFTER_DAYS
     ? { label: "거절이나 보류로 정리", urgent: false }
     : null;
 }
 
-export function getFollowUpDate(item: StageInput): string | null {
+/** a: they looked at the designs, so ask which one. b: they did not, so show another. */
+export type FollowUp = { kind: "a" | "b"; /** New York date */ due: string };
+export const FOLLOW_UP_LABELS = { a: "본 고객", b: "안 본 고객" } as const;
+
+/**
+ * The one second email. The kind follows what is known now, so a firm that looks
+ * at the last moment moves from b to a. Null once they answer, refuse or bounce.
+ */
+export function getFollowUp(
+  item: StageInput & Pick<OutreachItem, "reading">,
+): FollowUp | null {
   const stage = getOutreachStage(item);
-  if ((stage !== "sent" && stage !== "viewed") || item.sent_count >= 2)
+  if (
+    (stage !== "sent" && stage !== "viewed") ||
+    item.sent_count >= 2 ||
+    !item.last_sent_at ||
+    item.reading.clicks.includes("decline")
+  )
     return null;
-  return new Date(time(item.last_sent_at) + FOLLOW_UP_DAYS * DAY).toISOString();
+  const look = getFirstLook(item.reading);
+  const kind = look ? "a" : "b";
+  return {
+    kind,
+    due: toMailingDay(
+      addBusinessDays(newYorkDate(look ?? item.last_sent_at), FOLLOW_UP_DAYS[kind]),
+    ),
+  };
 }
 
 /** Only the words the sender wrote, without our quoted email below them. */

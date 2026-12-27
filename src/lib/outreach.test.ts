@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   EMPTY_OUTREACH_STATS,
-  getFollowUpDate,
+  getFollowUp,
   getLastActivity,
   getOutreachStage,
   getOutreachTask,
@@ -11,6 +11,7 @@ import {
   stripQuotedText,
   toOutreachEvent,
 } from "./outreach";
+import { readVisits } from "./outreach-visits";
 
 const SENT = "2026-12-23T01:51:00Z";
 const now = new Date("2026-12-24T12:00:00Z");
@@ -22,6 +23,7 @@ const base = {
   email: "a@b.com",
   page_down_at: null,
   converted_client_id: null,
+  reading: readVisits([], []),
 };
 const sent = { ...base, first_sent_at: SENT, last_sent_at: SENT, sent_count: 1 };
 const message = {
@@ -62,15 +64,67 @@ describe("stage and next task", () => {
     ).toBe("sent");
   });
 
-  it("asks for one follow-up after five days, then for a decision", () => {
-    const later = new Date("2026-12-28T02:00:00Z");
-    expect(getOutreachTask(sent, now)).toBeNull();
-    expect(getFollowUpDate(sent)).toBe("2026-12-28T01:51:00.000Z");
-    expect(getOutreachTask(sent, later)?.label).toBe("후속 메일 보내기");
+  it("asks for one second email after four working days, then for a decision", () => {
+    // Late on December 28 in New York, and the next morning.
+    const early = new Date("2026-12-29T04:00:00Z");
+    const later = new Date("2026-12-29T14:00:00Z");
+    expect(getOutreachTask(sent, early)).toBeNull();
+    expect(getFollowUp(sent)).toEqual({ kind: "b", due: "2026-12-29" });
+    expect(getOutreachTask(sent, later)).toEqual({
+      label: "2차 메일 보내기 (안 본 고객)",
+      urgent: false,
+    });
     expect(getOutreachTask({ ...sent, sent_count: 2 }, later)).toBeNull();
     expect(
       getOutreachTask({ ...sent, sent_count: 2 }, new Date("2027-01-20"))?.label,
     ).toBe("거절이나 보류로 정리");
+  });
+
+  it("asks a firm that looked sooner, and changes over when it looks late", () => {
+    const visit = (at: string, values = {}) => ({
+      id: at,
+      page: "proposal" as const,
+      path: "",
+      started_at: at,
+      last_seen_at: at,
+      active_seconds: 12,
+      scroll_pct: 50,
+      saw_price: false,
+      clicks: [],
+      device: "computer" as const,
+      via: null,
+      browser: "b1",
+      ...values,
+    });
+    const seen = (...visits: ReturnType<typeof visit>[]) =>
+      getFollowUp({ ...sent, reading: readVisits(visits, [SENT]) });
+
+    expect(seen(visit("2026-12-23T15:00:00Z"))).toEqual({ kind: "a", due: "2026-12-28" });
+    expect(seen(visit("2026-12-29T13:00:00Z"))).toEqual({ kind: "a", due: "2027-01-04" });
+    expect(seen(visit("2026-12-23T15:00:00Z", { page: "b", active_seconds: null }))?.kind).toBe("a");
+    // Not looking: a short click, an unmeasured one, and a scanner opening every page.
+    expect(seen(visit("2026-12-23T15:00:00Z", { active_seconds: 4 }))?.kind).toBe("b");
+    expect(seen(visit("2026-12-23T15:00:00Z", { active_seconds: null }))?.kind).toBe("b");
+    expect(seen(visit("2026-12-23T01:51:20Z", { page: "a", active_seconds: 2 }))?.kind).toBe("b");
+    // Two short looks on different days are a look.
+    expect(
+      seen(
+        visit("2026-12-24T15:00:00Z", { active_seconds: 4 }),
+        visit("2026-12-23T15:00:00Z", { active_seconds: 4 }),
+      ),
+    ).toEqual({ kind: "a", due: "2026-12-29" });
+    expect(seen(visit("2026-12-23T15:00:00Z", { clicks: ["decline"] }))).toBeNull();
+  });
+
+  it("has no second email after an answer, a bounce, a decision or a second mail", () => {
+    for (const values of [
+      { last_reply_at: "2026-12-24T10:00:00Z" },
+      { last_bounce_at: "2026-12-23T01:52:00Z" },
+      { outcome: "on_hold" as const },
+      { sent_count: 2 },
+      { first_sent_at: null, last_sent_at: null, sent_count: 0 },
+    ])
+      expect(getFollowUp({ ...sent, ...values })).toBeNull();
   });
 
   it("puts the firm that moved last first, whether we wrote or they looked", () => {

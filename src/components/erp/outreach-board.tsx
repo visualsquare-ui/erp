@@ -10,7 +10,8 @@ import {
   updateOutreachAction,
 } from "@/app/(erp)/actions";
 import {
-  getFollowUpDate,
+  FOLLOW_UP_LABELS,
+  getFollowUp,
   getLastActivity,
   getOutreachStage,
   getOutreachTask,
@@ -122,6 +123,8 @@ const clock = new Intl.DateTimeFormat("en-US", {
   hourCycle: "h23",
 });
 const day = (value: string | null) => (value ? date.format(new Date(value)) : "-");
+/** "2027-01-04" is already a New York date. */
+const dueDay = (value: string) => value.slice(5).split("-").map(Number).join("/");
 
 /** `me` tells the page that this browser is ours, so our visits are not counted. */
 const proposalUrl = (slug: string, design = "") =>
@@ -335,7 +338,7 @@ function OutreachRow({
   task: ReturnType<typeof getOutreachTask>;
 }) {
   const badge = stages.find((option) => option.value === stage)!;
-  const followUp = getFollowUpDate(item);
+  const followUp = getFollowUp(item);
   const { reading } = item;
   // "잠깐 봄" is a claim about time, so it needs a measured time.
   const interest =
@@ -395,7 +398,7 @@ function OutreachRow({
           ) : null}
         </span>
         <span className={`col-start-1 row-start-3 text-sm lg:col-start-auto lg:row-start-auto ${task?.urgent ? "font-semibold text-[var(--coral-strong)]" : task ? "" : "text-[var(--muted)]"}`}>
-          {task?.label ?? (followUp ? `${day(followUp)} 후속 메일` : stage === "making" ? "제안서 올라가면 보내기" : item.outcome ? "-" : "답 기다리기")}
+          {task?.label ?? (followUp ? `${dueDay(followUp.due)} 2차 메일 (${FOLLOW_UP_LABELS[followUp.kind]})` : stage === "making" ? "제안서 올라가면 보내기" : item.outcome ? "-" : "답 기다리기")}
         </span>
         <ChevronDown className="col-start-2 row-start-3 h-4 w-4 justify-self-end lg:col-start-auto lg:row-start-auto text-[var(--muted)] transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
       </summary>
@@ -433,6 +436,16 @@ function OutreachRow({
             >
               <Eye className="h-4 w-4" aria-hidden="true" />
               1차 메일 미리보기
+            </Link>
+          ) : null}
+          {followUp ? (
+            <Link
+              href={`/outreach/${item.id}/second-email`}
+              prefetch={false}
+              className="ui-button ui-button-secondary mt-3 gap-2 font-semibold!"
+            >
+              <Eye className="h-4 w-4" aria-hidden="true" />
+              2차 메일 미리보기
             </Link>
           ) : null}
         </section>

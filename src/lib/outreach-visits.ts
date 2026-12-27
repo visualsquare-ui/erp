@@ -256,6 +256,33 @@ export function readVisits(
   };
 }
 
+/** Active seconds on our pages that count as having looked at the designs. */
+export const LOOK_SECONDS = 10;
+
+/**
+ * When this firm first really looked at the designs. A click alone does not count,
+ * since mail scanners follow links too: it takes a design page, ten seconds of
+ * reading, a second visit or a contact button.
+ */
+export function getFirstLook(reading: Pick<OutreachReading, "sittings">): string | null {
+  let seconds = 0;
+  let visits = 0;
+  for (const sitting of [...reading.sittings].reverse()) {
+    if (sitting.automatic) continue;
+    seconds += sitting.seconds ?? 0;
+    // Visits before 2026-12-24 were not measured, so only a design counts there.
+    if (sitting.seconds !== null) visits += 1;
+    if (
+      sitting.pages.some((page) => page.page !== "proposal") ||
+      seconds >= LOOK_SECONDS ||
+      visits > 1 ||
+      sitting.clicks.some((click) => click === "call" || click === "email")
+    )
+      return sitting.at;
+  }
+  return null;
+}
+
 /** The view fields of the stage logic, without visits made by mail scanners. */
 export const toViewStats = (
   reading: OutreachReading,
