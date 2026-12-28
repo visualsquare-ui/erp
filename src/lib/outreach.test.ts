@@ -186,6 +186,12 @@ describe("mail", () => {
     ).toBe(true);
   });
 
+  it("ignores our own scheduled mail that has not gone out", () => {
+    const from = "Jaemin Koo <hello@visualsquare.com>";
+    expect(toOutreachEvent({ ...message, from, text: "No thanks." })).toBeNull();
+    expect(toOutreachEvent({ ...message, from, direction: "out" })?.kind).toBe("sent");
+  });
+
   it("separates bounces, delays and automatic answers", () => {
     const from = "Mail Delivery Subsystem <mailer-daemon@googlemail.com>";
     expect(

@@ -63,7 +63,7 @@ function changedThreads(threads, mark) {
 }
 
 function readThread(messages, proposals, decode) {
-  const kept = messages.filter(m => !(m.labelIds || []).some(l => l === 'DRAFT' || l === 'TRASH'));
+  const kept = messages.filter(m => !(m.labelIds || []).some(l => l === 'DRAFT' || l === 'TRASH') && !waiting(m));
   const read = kept.map(m => {
     const header = name => ((m.payload.headers || []).find(h => h.name.toLowerCase() === name) || {}).value || '';
     const out = (m.labelIds || []).includes('SENT');
@@ -83,6 +83,12 @@ function readThread(messages, proposals, decode) {
     text: out ? '' : (plain || htmlToText(html)).slice(0, 4000),
     auto: /^auto-(replied|generated)/i.test(header('auto-submitted')) || /^(auto_reply|bulk)$/i.test(header('precedence')) || !!header('x-autoreply'),
   }));
+}
+
+// Scheduled mail is ours but has no SENT label until it goes out. It is not an answer.
+function waiting(m) {
+  const from = ((m.payload.headers || []).find(h => h.name.toLowerCase() === 'from') || {}).value || '';
+  return !(m.labelIds || []).includes('SENT') && address(from) === 'hello@visualsquare.com';
 }
 
 function threadSlug(read, proposals) {

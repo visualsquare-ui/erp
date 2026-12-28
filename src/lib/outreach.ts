@@ -267,6 +267,8 @@ export function toOutreachEvent(message: IncomingMessage) {
     return { ...base, kind: "sent" as const, snippet: null, declined: false };
 
   const sender = (message.from.match(/<([^>]+)>/)?.[1] ?? message.from).trim();
+  // Our own mail waiting in Gmail's Scheduled folder has no SENT label yet.
+  if (sender.toLowerCase() === "hello@visualsquare.com") return null;
   if (/^(mailer-daemon|postmaster)@/i.test(sender))
     return /delay|incomplete/i.test(message.subject)
       ? null

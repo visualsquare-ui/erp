@@ -63,6 +63,12 @@ describe("Gmail script", () => {
     expect(run({ ...ours, labelIds: ["DRAFT"] })).toEqual([]);
   });
 
+  it("does not take our own scheduled mail for an answer", () => {
+    const waiting = mail("m14", [], "Jaemin Koo <hello@visualsquare.com>", "Re: Three", 'Or simply reply "No thanks."');
+    expect(run(ours, waiting).map((m) => m.direction)).toEqual(["out"]);
+    expect(run(ours, { ...waiting, labelIds: ["SENT"] }).map((m) => m.direction)).toEqual(["out", "out"]);
+  });
+
   it("marks automatic answers", () => {
     const away = mail("m8", ["INBOX"], "d@picolawllc.com", "Away", "Back Monday", [{ name: "Auto-Submitted", value: "auto-replied" }]);
     expect(toOutreachEvent(parseIncomingMessage(run(ours, away)[1])!)?.kind).toBe("auto_reply");
