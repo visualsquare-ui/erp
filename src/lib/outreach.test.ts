@@ -9,6 +9,7 @@ import {
   isClearRefusal,
   isRejected,
   parseIncomingMessage,
+  parseMailedOn,
   parseRegistration,
   stripQuotedText,
   toOutreachEvent,
@@ -23,6 +24,7 @@ const base = {
   outcome_at: null,
   slug: "a-1",
   email: "a@b.com",
+  mailed_on: null,
   page_down_at: null,
   converted_client_id: null,
   reading: readVisits([], []),
@@ -39,6 +41,27 @@ const message = {
   auto: false,
   spam: false,
 };
+
+describe("postal mailing", () => {
+  it("keeps the date only while the box is ticked", () => {
+    expect(parseMailedOn(true, "2026-12-29")).toBe("2026-12-29");
+    expect(parseMailedOn(false, "2026-12-29")).toBeNull();
+  });
+
+  it("refuses a missing or impossible date", () => {
+    for (const value of [null, "", "12/29/2026", "2027-02-31", "2027-13-01"])
+      expect(parseMailedOn(true, value)).toBeUndefined();
+  });
+
+  it("does not ask for an email address once a letter went out", () => {
+    const noEmail = { ...base, email: null };
+    expect(getOutreachTask(noEmail, now)?.label).toBe("이메일 주소 찾기");
+    expect(getOutreachTask({ ...noEmail, mailed_on: "2026-12-29" }, now)).toBeNull();
+    expect(getOutreachTask({ ...base, mailed_on: "2026-12-29" }, now)?.label).toBe(
+      "Gmail에서 보내기",
+    );
+  });
+});
 
 describe("stage and next task", () => {
   it("moves from ready to sent, viewed and replied", () => {

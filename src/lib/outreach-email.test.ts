@@ -44,6 +44,7 @@ const candidate = (
   outcome_at: null,
   page_down_at: null,
   memo: null,
+  mailed_on: null,
   converted_client_id: null,
   converted_job_id: null,
   ...sandra,

@@ -40,7 +40,7 @@ import {
   getVendorBillSchemaHint,
 } from "@/lib/supabase-schema-errors";
 import type { ProjectStatus, TaskStatus } from "@/types/erp";
-import type { OutreachProposalRow } from "@/lib/outreach";
+import { parseMailedOn, type OutreachProposalRow } from "@/lib/outreach";
 import type { EstimateStatus, MarketingLeadStatus } from "@/types/erp";
 import type { ClientRow, MarketingLeadRow } from "@/types/database";
 
@@ -528,6 +528,29 @@ export async function updateOutreachAction(formData: FormData) {
 
   if (error) {
     throw new Error(`제안 저장 실패: ${error.message}`);
+  }
+
+  revalidatePath("/outreach");
+}
+
+export async function updateOutreachMailingAction(formData: FormData) {
+  const id = text(formData, "proposal_id");
+  const mailedOn = parseMailedOn(
+    formData.get("mailed") === "on",
+    text(formData, "mailed_on"),
+  );
+  if (!id || mailedOn === undefined) {
+    return;
+  }
+
+  const { supabase } = await getAuthedSupabase("/outreach");
+  const { error } = await supabase
+    .from("outreach_proposals")
+    .update({ mailed_on: mailedOn })
+    .eq("id", id);
+
+  if (error) {
+    throw new Error(`우편 발송 저장 실패: ${error.message}`);
   }
 
   revalidatePath("/outreach");

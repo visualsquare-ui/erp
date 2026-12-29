@@ -41,6 +41,8 @@ export type OutreachProposalRow = {
   outcome_at: string | null;
   page_down_at: string | null;
   memo: string | null;
+  /** New York date the printed proposal was posted. */
+  mailed_on: string | null;
   converted_client_id: string | null;
   converted_job_id: string | null;
 };
@@ -104,6 +106,20 @@ export const getLastActivity = (
     time(item.last_reply_at),
   );
 
+/** The mailing date from the form. Undefined means the input cannot be saved. */
+export function parseMailedOn(
+  checked: boolean,
+  value: string | null,
+): string | null | undefined {
+  if (!checked) return null;
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const date = new Date(`${value}T00:00:00Z`);
+  // "2027-02-31" would otherwise roll over to March.
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
+    ? value
+    : undefined;
+}
+
 export type OutreachTask = { label: string; urgent: boolean };
 
 /** Refused, and has not written again since. These sit apart, below everything else. */
@@ -125,6 +141,7 @@ export function getOutreachTask(
     Pick<
       OutreachProposalRow,
       | "email"
+      | "mailed_on"
       | "outcome_at"
       | "page_down_at"
       | "converted_client_id"
@@ -147,10 +164,11 @@ export function getOutreachTask(
       ? { label: "제안서 내리기", urgent: true }
       : null;
   if (stage === "bounced") return { label: "이메일 주소 다시 찾기", urgent: true };
-  if (stage === "ready")
-    return item.email
-      ? { label: "Gmail에서 보내기", urgent: false }
-      : { label: "이메일 주소 찾기", urgent: false };
+  if (stage === "ready") {
+    if (item.email) return { label: "Gmail에서 보내기", urgent: false };
+    // Reached by post instead.
+    return item.mailed_on ? null : { label: "이메일 주소 찾기", urgent: false };
+  }
   if (stage === "replied") {
     if (time(item.last_sent_at) > time(item.last_reply_at)) return null;
     return item.declined

@@ -8,7 +8,9 @@ import {
   convertOutreachAction,
   markOutreachPageDownAction,
   updateOutreachAction,
+  updateOutreachMailingAction,
 } from "@/app/(erp)/actions";
+import { newYorkDate } from "@/lib/business-days";
 import {
   FOLLOW_UP_LABELS,
   getFollowUp,
@@ -128,6 +130,10 @@ const day = (value: string | null) => (value ? date.format(new Date(value)) : "-
 /** "2027-01-04" is already a New York date. */
 const dueDay = (value: string) => value.slice(5).split("-").map(Number).join("/");
 
+type Mailing = "all" | "mailed" | "not_mailed";
+const inMailing = (item: OutreachItem, mailing: Mailing) =>
+  mailing === "all" || Boolean(item.mailed_on) === (mailing === "mailed");
+
 /** `me` tells the page that this browser is ours, so our visits are not counted. */
 const proposalUrl = (slug: string, design = "") =>
   `https://visualsquare.com/proposals/${slug}${design ? `/${design}/index.html` : ""}?me=1`;
@@ -147,6 +153,7 @@ export function OutreachBoard({
 }) {
   const [stage, setStage] = useState<OutreachStage | "all">("all");
   const [field, setField] = useState<OutreachField | "all">("all");
+  const [mailing, setMailing] = useState<Mailing>("all");
   const [byField, setByField] = useState(false);
   const [query, setQuery] = useState("");
   const today = new Date(now);
@@ -158,12 +165,13 @@ export function OutreachBoard({
     rejected: isRejected(item),
   }));
   const words = query.trim().toLowerCase();
-  const found = rows.filter((row) =>
+  const matched = rows.filter((row) =>
     [row.item.firm_name, row.item.contact_name, row.item.email, row.item.city, row.item.trade, row.item.memo]
       .join(" ")
       .toLowerCase()
       .includes(words),
   );
+  const found = matched.filter((row) => inMailing(row.item, mailing));
   const inStage = found.filter((row) => stage === "all" || row.stage === stage);
   const inField = found.filter((row) => field === "all" || row.field === field);
   const shown = inStage.filter((row) => field === "all" || row.field === field);
@@ -229,6 +237,23 @@ export function OutreachBoard({
     })),
   ].filter(({ value }) => value === "all" || value === field || rows.some((row) => row.field === value));
 
+  const mailingFilters = (
+    [
+      ["all", "전체"],
+      ["mailed", "보냄"],
+      ["not_mailed", "안 보냄"],
+    ] as const
+  ).map(([value, label]) => ({
+    value,
+    label,
+    count: matched.filter(
+      (row) =>
+        inMailing(row.item, value) &&
+        (stage === "all" || row.stage === stage) &&
+        (field === "all" || row.field === field),
+    ).length,
+  }));
+
   return (
     <section className="break-keep">
       <ReadingSummary items={items} />
@@ -236,6 +261,7 @@ export function OutreachBoard({
         <div className="space-y-2">
           <FilterRow label="업종" options={fieldFilters} value={field} onChange={setField} />
           <FilterRow label="단계" options={stageFilters} value={stage} onChange={setStage} />
+          <FilterRow label="우편" options={mailingFilters} value={mailing} onChange={setMailing} />
           <FilterRow
             label="묶기"
             options={[
@@ -284,7 +310,7 @@ export function OutreachBoard({
                   <span>다음 할 일</span>
                 </div>
                 {group.rows.map((row) => (
-                  <OutreachRow key={row.item.id} {...row} />
+                  <OutreachRow key={row.item.id} {...row} today={newYorkDate(today)} />
                 ))}
               </div>
             </section>
@@ -340,11 +366,13 @@ function OutreachRow({
   stage,
   task,
   rejected,
+  today,
 }: {
   item: OutreachItem;
   stage: OutreachStage;
   task: ReturnType<typeof getOutreachTask>;
   rejected: boolean;
+  today: string;
 }) {
   const badge = stages.find((option) => option.value === stage)!;
   const followUp = getFollowUp(item);
@@ -396,6 +424,11 @@ function OutreachRow({
           <span className="block text-sm text-[var(--muted)]">
             {[item.trade, item.city].filter(Boolean).join(", ")}
           </span>
+          {item.mailed_on ? (
+            <span className="mt-1 block text-xs font-semibold tabular-nums text-[var(--info)]">
+              우편 {dueDay(item.mailed_on)} 보냄
+            </span>
+          ) : null}
           {refusal ? (
             <span className="mt-1 line-clamp-2 block break-words text-sm">
               “{refusal}”
@@ -592,6 +625,7 @@ function OutreachRow({
             </label>
             <button className="ui-button ui-button-secondary font-semibold!">저장</button>
           </form>
+          <MailingForm key={item.mailed_on} item={item} today={today} rejected={rejected} />
           {stage === "won" && !item.converted_client_id ? (
             <form action={convertOutreachAction} className="mt-6">
               <input type="hidden" name="proposal_id" value={item.id} />
@@ -607,6 +641,50 @@ function OutreachRow({
         </section>
       </div>
     </details>
+  );
+}
+
+/** Staff post the printed proposal themselves, then tick it off here. */
+function MailingForm({
+  item,
+  today,
+  rejected,
+}: {
+  item: OutreachItem;
+  today: string;
+  rejected: boolean;
+}) {
+  const [mailed, setMailed] = useState(Boolean(item.mailed_on));
+  return (
+    <form action={updateOutreachMailingAction} className="mt-8 space-y-3 border-t border-[var(--border)] pt-6">
+      <input type="hidden" name="proposal_id" value={item.id} />
+      <label className="flex min-h-10 cursor-pointer items-center gap-3 font-medium">
+        <input
+          type="checkbox"
+          name="mailed"
+          checked={mailed}
+          onChange={(event) => setMailed(event.target.checked)}
+          className="h-5 w-5 accent-[var(--coral)]"
+        />
+        우편 보냄
+      </label>
+      {rejected && !item.mailed_on ? (
+        <p className="text-[#8A1F1F]">거절한 업체입니다. 우편을 보내지 마세요.</p>
+      ) : null}
+      {mailed ? (
+        <label className="block space-y-1.5">
+          <span className="block text-[var(--muted)]">보낸 날짜</span>
+          <input
+            type="date"
+            name="mailed_on"
+            required
+            defaultValue={item.mailed_on ?? today}
+            className="ui-input"
+          />
+        </label>
+      ) : null}
+      <button className="ui-button ui-button-secondary font-semibold!">우편 저장</button>
+    </form>
   );
 }
 
