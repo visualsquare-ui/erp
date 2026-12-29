@@ -125,21 +125,23 @@ export function layoutEmail(parts: EmailPart[]): { html: string; text: string } 
 export function renderFirstEmail(
   { firm_name, contact_name, slug }: FirstEmailInput,
   imageSrc: string,
+  designs: Design[] = ["a", "b", "c"],
 ) {
+  const two = designs.length === 2;
   const company = companyName(firm_name);
   const greeting = getGreeting(contact_name);
   const url = withEmailSource(proposalPageUrl(slug));
 
   return {
-    subject: `Three new website designs for ${company}`,
+    subject: `${two ? "Two" : "Three"} new website designs for ${company}`,
     greeting,
     url,
     ...layoutEmail([
       greeting,
-      `I’m Jaemin from Visual Square, a design studio in Fort Lee, NJ. We reviewed the website for ${company} and created three new website concepts specifically for your business.`,
+      `I’m Jaemin from Visual Square, a design studio in Fort Lee, NJ. We reviewed the website for ${company} and created ${two ? "two" : "three"} new website concepts specifically for your business.`,
       "Here’s one of the designs we prepared for you.",
       imagePart(url, imageSrc, `Website design preview for ${company}`),
-      linkPart(url, "Explore all three website designs →"),
+      linkPart(url, `Explore ${two ? "both" : "all three"} website designs →`),
       boldPart(
         "If you like a design, we can customize and launch your website for a one-time fee of **$500. No upfront payment and no required monthly subscription.**",
       ),
@@ -156,6 +158,15 @@ export type ProposalAssets = {
   /** In the order of the page, which starts with the design of the first email. */
   options: { design: Design; what: string }[];
 };
+
+/** Restaurants get two designs: the page shows exactly A and B, and no C was uploaded. */
+export const getPageDesigns = (assets: ProposalAssets | null): Design[] =>
+  assets &&
+  !assets.designs.c &&
+  !assets.images.c &&
+  assets.options.map(({ design }) => design).sort().join("") === "ab"
+    ? ["a", "b"]
+    : ["a", "b", "c"];
 
 export type FirstEmailCandidate = OutreachProposalRow &
   Pick<
@@ -227,7 +238,7 @@ export function getEmailHolds(
     holds.push("제안서 페이지가 열리지 않거나, 페이지에 이 회사명이 없습니다.");
   if (!assets.images[image])
     holds.push(`Design ${image.toUpperCase()} 미리보기 이미지가 없습니다.`);
-  const missing = (["a", "b", "c"] as const).filter(
+  const missing = getPageDesigns(assets).filter(
     (design) => !assets.designs[design],
   );
   if (missing.length > 0)

@@ -36,6 +36,16 @@ describe("the text", () => {
     expect(text).not.toMatch(/noticed|saw that|clicked|viewed/i);
   });
 
+  it("speaks of two designs to a firm that has two", () => {
+    const looked = renderSecondEmail("a", firm, { what }, "", ["a", "b"]).text;
+    expect(looked).toContain("if either of the two designs we created");
+    expect(looked).toContain("View the two designs again →");
+    expect(looked).toContain("a quick reply with A or B would");
+    const unseen = renderSecondEmail("b", firm, { what }, "cid:att0", ["a", "b"]).text;
+    expect(unseen).toContain("Explore both website designs →");
+    expect(looked + unseen).not.toMatch(/three/i);
+  });
+
   it("shows a firm that did not look another design, with the price", () => {
     const { subject, html, text } = renderSecondEmail("b", firm, { what }, "cid:att0");
     expect(subject).toBe("Another website design idea for S.G. Bookkeeping Services Inc.");

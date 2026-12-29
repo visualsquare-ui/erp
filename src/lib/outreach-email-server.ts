@@ -17,6 +17,7 @@ import {
   getFirstEmailHolds,
   hasPlaceholder,
   proposalPageUrl,
+  getPageDesigns,
   renderFirstEmail,
   type Design,
   type FirstEmailCandidate,
@@ -37,7 +38,7 @@ const plain = (value: string) =>
 const isImage = (response: Response) =>
   response.ok && (response.headers.get("content-type") ?? "").startsWith("image/");
 
-/** The three designs in the order of the page, with what the page says about each. */
+/** The designs in the order of the page, with what the page says about each. */
 export const readOptions = (html: string): ProposalAssets["options"] =>
   html
     .split('<h3 id="h-')
@@ -126,13 +127,14 @@ export async function getFirstEmail(
   );
   if (!item) return null;
 
-  const holds = getFirstEmailHolds(
-    item,
-    all,
-    item.slug ? await readProposalAssets(item.slug, item.firm_name) : null,
-  );
+  const assets = item.slug ? await readProposalAssets(item.slug, item.firm_name) : null;
+  const holds = getFirstEmailHolds(item, all, assets);
   const email = item.slug
-    ? renderFirstEmail({ ...item, slug: item.slug }, imageSrc(item.slug))
+    ? renderFirstEmail(
+        { ...item, slug: item.slug },
+        imageSrc(item.slug),
+        getPageDesigns(assets),
+      )
     : null;
   if (email && hasPlaceholder(email.subject, email.html, email.text))
     holds.push("메일에 채워지지 않은 자리표시가 남아 있습니다.");
@@ -214,6 +216,7 @@ export async function getSecondEmail(
           { ...item, slug: item.slug },
           { what: unseen?.what ?? "" },
           unseen ? imageSrc(item.slug, unseen.design) : "",
+          getPageDesigns(assets),
         )
       : null;
   if (email && hasPlaceholder(email.subject ?? "", email.html, email.text))

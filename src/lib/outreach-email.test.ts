@@ -5,6 +5,7 @@ import {
   GMAIL_IMAGE_SRC,
   getFirstEmailHolds,
   getGreeting,
+  getPageDesigns,
   hasPlaceholder,
   renderFirstEmail,
   withEmailSource,
@@ -49,6 +50,34 @@ const candidate = (
   converted_job_id: null,
   ...sandra,
   ...values,
+});
+
+describe("a firm with two designs", () => {
+  const TWO: ProposalAssets = {
+    ...READY,
+    images: { a: true, b: true, c: false },
+    designs: { a: true, b: true, c: false },
+    options: [
+      { design: "a", what: "First." },
+      { design: "b", what: "Second." },
+    ],
+  };
+
+  it("is written about as two, and does not wait for a design C", () => {
+    const designs = getPageDesigns(TWO);
+    const { subject, text } = renderFirstEmail(sandra, GMAIL_IMAGE_SRC, designs);
+    expect(subject).toBe("Two new website designs for S.G. Bookkeeping Services Inc.");
+    expect(text).toContain("created two new website concepts");
+    expect(text).toContain("Explore both website designs →");
+    expect(text).not.toMatch(/three/i);
+    expect(getFirstEmailHolds(candidate(), [candidate()], TWO)).toEqual([]);
+  });
+
+  it("still waits for C when the page could not be read as two designs", () => {
+    expect(getFirstEmailHolds(candidate(), [candidate()], { ...TWO, options: [] })).toEqual([
+      "준비되지 않은 디자인이 있습니다: C",
+    ]);
+  });
 });
 
 describe("first proposal email", () => {
