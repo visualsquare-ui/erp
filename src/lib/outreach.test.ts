@@ -263,4 +263,19 @@ describe("mail", () => {
     expect(parseRegistration({ code: "a" })).toBeNull();
     expect(parseRegistration({ code: "a", firm_name: "A" })?.slug).toBeNull();
   });
+
+  it("keeps two or three designs uploaded for review", () => {
+    const designs = (review_designs: unknown) =>
+      parseRegistration({
+        code: "a",
+        firm_name: "A",
+        review_designs,
+        review_uploaded_at: "2026-12-29T11:24:06.000Z",
+      })?.review_designs;
+    expect(designs(["a", "b"])).toEqual(["a", "b"]);
+    expect(designs(["a", "b", "c"])).toEqual(["a", "b", "c"]);
+    expect(designs(["a"])).toBeNull();
+    expect(designs(["a", "b", "c", "d"])).toBeNull();
+    expect(designs(["a", "../b"])).toBeNull();
+  });
 });

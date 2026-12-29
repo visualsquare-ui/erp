@@ -459,7 +459,8 @@ export function parseRegistration(value: unknown): ProposalRegistration | null {
   const designs = Array.isArray(v.review_designs) ? v.review_designs : [];
   const uploaded = new Date(str("review_uploaded_at") ?? "");
   const review =
-    designs.length === 3 &&
+    // Restaurants get two designs, other firms three.
+    (designs.length === 2 || designs.length === 3) &&
     designs.every((name) => typeof name === "string" && /^[a-z0-9-]{1,40}$/.test(name)) &&
     !Number.isNaN(uploaded.getTime())
       ? { review_designs: designs as string[], review_uploaded_at: uploaded.toISOString() }
