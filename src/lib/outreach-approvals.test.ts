@@ -48,6 +48,7 @@ const approval = (values: Partial<OutreachApprovalRow>): OutreachApprovalRow => 
   to_email: "a@alpha.test",
   decided_by: "owner@test",
   decided_at: "2027-01-02T00:00:00Z",
+  scheduled_for: null,
   ...values,
 });
 const block: OutreachBlockRow = {
@@ -141,6 +142,39 @@ describe("the approval of an email", () => {
     const today = { ...sent, first_sent_at: "2027-01-04T14:00:00Z", last_sent_at: "2027-01-04T14:00:00Z" };
     expect(getSendEntry(item(today), now)).toBeNull();
     expect(getSendEntry(item(today), new Date("2027-01-05T15:00:00Z"))?.due).toBe("2027-01-08");
+  });
+});
+
+describe("an email already scheduled in Gmail", () => {
+  const sent = {
+    first_sent_at: "2026-12-28T14:00:00Z",
+    last_sent_at: "2026-12-28T14:00:00Z",
+    sent_count: 1,
+  };
+  const scheduled_for = "2027-01-05T14:00:00Z";
+
+  it("is marked until it goes out", () => {
+    const approvals = [approval({ scheduled_for })];
+    expect(getSendEntry(item({ approvals }), now)?.scheduled).toBe(approvals[0]);
+    expect(getOutreachTask(item({ approvals }), now)?.label).toBe("Gmail 예약됨");
+    const out = { first_sent_at: scheduled_for, last_sent_at: scheduled_for, sent_count: 1 };
+    expect(getSendEntry(item({ ...out, approvals }), new Date("2027-01-08T15:00:00Z"))).toMatchObject({
+      kind: "second_b",
+      scheduled: null,
+    });
+  });
+
+  it("holds any other email to the same firm", () => {
+    const other = [approval({ kind: "second_a", scheduled_for })];
+    const [row] = readApprovals([item({ ...sent, approvals: other })], now).sends;
+    expect(row).toMatchObject({ kind: "second_b", approval: null });
+    expect(row.holds[0]).toContain("Gmail에 다른 메일이 예약되어 있습니다");
+
+    const moved = [approval({ scheduled_for, to_email: "old@alpha.test" })];
+    expect(readApprovals([item({ approvals: moved })], now).sends[0].holds).toHaveLength(1);
+
+    const own = [approval({ kind: "second_b", scheduled_for })];
+    expect(readApprovals([item({ ...sent, approvals: own })], now).sends[0].holds).toEqual([]);
   });
 });
 

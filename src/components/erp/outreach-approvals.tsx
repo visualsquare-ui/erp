@@ -26,6 +26,13 @@ const at = new Intl.DateTimeFormat("en-US", {
   month: "numeric",
   day: "numeric",
 });
+const clock = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
 const keyOf = (row: SendRow) => `${row.id}:${row.kind}:${row.to}`;
 const previewUrl = (row: SendRow) =>
   `/outreach/${row.id}/${row.kind === "first" ? "email" : "second-email"}`;
@@ -86,13 +93,22 @@ export function OutreachApprovals({
         <SendForm rows={open} today={today} room={region.dailyLimit - sentToday - approved.length} />
         {approved.length > 0 ? (
           <Rows title={`승인됨, 발송 대기 ${approved.length}`}>
+            <li className="px-5 py-3 leading-6 text-[var(--muted)]">
+              여기에서 승인을 취소해도 Gmail 예약은 그대로 남습니다. 이미 예약된 메일은
+              Gmail에서도 취소해야 나가지 않습니다.
+            </li>
             {approved.map((row) => (
               <Line
                 key={row.id}
                 firm={row.firm}
                 about={[
                   SEND_KINDS[row.kind],
-                  row.due ? `${dueDay(row.due)}부터` : null,
+                  row.scheduled
+                    ? `Gmail 예약 ${clock.format(new Date(row.scheduled.scheduled_for!))}`
+                    : row.due
+                      ? `${dueDay(row.due)}부터`
+                      : null,
+                  row.approval!.note,
                   `${at.format(new Date(row.approval!.decided_at))} ${row.approval!.decided_by}`,
                 ]
                   .filter(Boolean)
@@ -270,7 +286,9 @@ function SendForm({ rows, today, room }: { rows: SendRow[]; today: string; room:
       {held.length > 0 ? (
         <Rows title={`먼저 확인할 곳 ${held.length}`}>
           {held.map((row) => (
-            <Line key={row.id} firm={row.firm} about={SEND_KINDS[row.kind]} holds={row.holds} />
+            <Line key={row.id} firm={row.firm} about={SEND_KINDS[row.kind]} holds={row.holds}>
+              {row.scheduled ? <Cancel id={row.scheduled.id}>승인 취소</Cancel> : null}
+            </Line>
           ))}
         </Rows>
       ) : null}

@@ -3,6 +3,8 @@
 // Designs: whose proposal page may be built, and what has to be corrected first.
 // Mail: only the firms named here may be scheduled in Gmail today. Each one is checked
 // again at this moment, since a firm may have looked, answered or moved since.
+// Right after scheduling one in Gmail, note it here, or it is listed again:
+//   node scripts/outreach-gmail/approved.mjs --scheduled <slug> <kind> 2027-01-05T09:00:00-05:00
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,13 +16,22 @@ const secret =
     .readFileSync(path.join(os.homedir(), ".config/visualsquare/outreach-secret"), "utf8")
     .trim();
 
-async function ask(route) {
+async function ask(route, body) {
   const response = await fetch(`${erp}/api/outreach/${route}`, {
+    method: body ? "POST" : "GET",
     headers: { Authorization: `Bearer ${secret}` },
+    body: body ? JSON.stringify(body) : undefined,
   });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error ?? `ERP 응답 ${response.status}`);
-  return body;
+  const answer = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(answer.error ?? `ERP 응답 ${response.status}`);
+  return answer;
+}
+
+if (process.argv[2] === "--scheduled") {
+  const [slug, kind, scheduled_for] = process.argv.slice(3);
+  await ask("approvals", { slug, kind, scheduled_for });
+  console.log(`예약됨으로 적음: ${slug} | ${kind} | ${scheduled_for}`);
+  process.exit(0);
 }
 
 const { today, build, changes, send } = await ask("approvals");

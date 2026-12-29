@@ -635,6 +635,7 @@ export async function approveOutreachSendAction(formData: FormData) {
       to_email: row.to,
       decided_by: user.email ?? "Staff",
       decided_at: new Date().toISOString(),
+      scheduled_for: null,
     }));
   if (rows.length > 0) {
     const { error } = await supabase

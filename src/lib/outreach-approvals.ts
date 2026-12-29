@@ -2,6 +2,7 @@ import { addBusinessDays, newYorkDate } from "@/lib/business-days";
 import {
   getFollowUp,
   getOutreachStage,
+  getScheduledSend,
   getSendApproval,
   type ApprovalKind,
   type OutreachApprovalRow,
@@ -47,24 +48,38 @@ export type SendEntry = {
   /** New York date. Null for a first email, which may go out any day. */
   due: string | null;
   approval: OutreachApprovalRow | null;
+  /** An email to this firm already waiting in Gmail. */
+  scheduled: OutreachApprovalRow | null;
   /** Approved as the other second email, before they looked at the designs. */
   changed: boolean;
 };
 
 /** The one email this firm could get next. Null when nothing may be sent soon. */
 export function getSendEntry(item: OutreachItem, now = new Date()): SendEntry | null {
+  const scheduled = getScheduledSend(item);
   if (getOutreachStage(item) === "ready")
     return item.email
-      ? { kind: "first", due: null, approval: getSendApproval(item, "first"), changed: false }
+      ? {
+          kind: "first",
+          due: null,
+          approval: getSendApproval(item, "first"),
+          scheduled,
+          changed: false,
+        }
       : null;
   const followUp = getFollowUp(item);
-  if (!followUp || followUp.due > addBusinessDays(newYorkDate(now), APPROVE_AHEAD_DAYS))
+  if (
+    !followUp ||
+    (!scheduled &&
+      followUp.due > addBusinessDays(newYorkDate(now), APPROVE_AHEAD_DAYS))
+  )
     return null;
   const approval = getSendApproval(item, `second_${followUp.kind}`);
   return {
     kind: `second_${followUp.kind}`,
     due: followUp.due,
     approval,
+    scheduled,
     changed:
       !approval &&
       Boolean(getSendApproval(item, `second_${followUp.kind === "a" ? "b" : "a"}`)),
@@ -102,6 +117,12 @@ export function readApprovals(items: OutreachItem[], now = new Date()) {
     sends: items
       .flatMap((item) => {
         const entry = getSendEntry(item, now);
+        const holds = getRecordHolds(item, items);
+        // The email in Gmail is not the one that would go out now. Never send both.
+        if (entry?.scheduled && entry.scheduled !== entry.approval)
+          holds.push(
+            "Gmail에 다른 메일이 예약되어 있습니다. Gmail에서 예약을 취소한 뒤 여기에서 승인도 취소하세요.",
+          );
         return entry
           ? [
               {
@@ -111,7 +132,7 @@ export function readApprovals(items: OutreachItem[], now = new Date()) {
                 firm: item.firm_name,
                 about: [item.trade, item.city].filter(Boolean).join(", "),
                 to: item.email!,
-                holds: getRecordHolds(item, items),
+                holds,
                 ...entry,
               },
             ]

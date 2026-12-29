@@ -18,7 +18,7 @@ export async function readOutreachItems(supabase: SupabaseClient) {
     supabase
       .from("outreach_proposals")
       .select(
-        "*, outreach_events(id, kind, occurred_at, page, snippet), outreach_visits(id, page, path, started_at, last_seen_at, active_seconds, scroll_pct, saw_price, clicks, device, via, browser), outreach_approvals(id, kind, decision, note, to_email, decided_by, decided_at)",
+        "*, outreach_events(id, kind, occurred_at, page, snippet), outreach_visits(id, page, path, started_at, last_seen_at, active_seconds, scroll_pct, saw_price, clicks, device, via, browser), outreach_approvals(id, kind, decision, note, to_email, decided_by, decided_at, scheduled_for)",
       )
       // Visits come from outreach_visits. The old view events are copies of them.
       .neq("outreach_events.kind", "view")

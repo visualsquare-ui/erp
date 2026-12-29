@@ -72,6 +72,8 @@ export type OutreachApprovalRow = {
   to_email: string | null;
   decided_by: string;
   decided_at: string;
+  /** Set once the approved email is scheduled in Gmail. */
+  scheduled_for: string | null;
 };
 
 /** A firm nobody may contact, whether by mail, phone or post. */
@@ -124,6 +126,18 @@ export const getSendApproval = (
   item.approvals?.find(
     (row) =>
       row.kind === kind && row.decision === "approved" && same(row.to_email, item.email),
+  ) ?? null;
+
+/** An email still waiting in Gmail, whatever kind or address it was approved for. */
+export const getScheduledSend = (
+  item: Pick<OutreachStats, "last_sent_at"> & Gates,
+) =>
+  item.approvals?.find(
+    (row) =>
+      row.kind !== "design" &&
+      row.scheduled_for &&
+      // Gmail may send a little early.
+      time(item.last_sent_at) < time(row.scheduled_for) - 5 * 60_000,
   ) ?? null;
 
 export const EMPTY_OUTREACH_STATS: OutreachStats = {
@@ -230,7 +244,9 @@ export function getOutreachTask(
       ? { label: "제안서 내리기", urgent: true }
       : null;
   if (stage === "bounced") return { label: "이메일 주소 다시 찾기", urgent: true };
+  const scheduled = getScheduledSend(item);
   if (stage === "ready") {
+    if (scheduled) return { label: "Gmail 예약됨", urgent: false };
     if (item.email)
       return {
         label: getSendApproval(item, "first") ? "Gmail에서 보내기" : "1차 발송 승인",
@@ -250,6 +266,7 @@ export function getOutreachTask(
   if (item.sent_count < 2) {
     if (item.reading.clicks.includes("decline"))
       return { label: "거절 단추를 누름, 확인", urgent: true };
+    if (scheduled) return { label: "Gmail 예약됨", urgent: false };
     const followUp = getFollowUp(item);
     return followUp && followUp.due <= newYorkDate(now)
       ? {
