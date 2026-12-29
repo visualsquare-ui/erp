@@ -67,6 +67,48 @@ describe("outreach sync", () => {
   });
 });
 
+describe("a refusal in the mail", () => {
+  const post = async (text: string, isNew = true) => {
+    vi.stubEnv("OUTREACH_SYNC_SECRET", "right");
+    const or = vi.fn(async () => ({ error: null }));
+    const inIds = vi.fn(() => ({ or }));
+    const update = vi.fn(() => ({ in: inIds }));
+    mocked.mockReturnValue({
+      from: () => ({
+        update,
+        upsert: (rows: unknown[]) => ({
+          select: async () => ({ data: isNew ? rows : [], error: null }),
+        }),
+        select: () => ({
+          in: async () => ({ data: [{ id: "p1", slug: "a-1" }], error: null }),
+        }),
+      }),
+    } as never);
+    await POST(
+      call("right", {
+        messages: [
+          { slug: "a-1", messageId: "m1", at: "2026-12-28T22:18:13Z", direction: "in", from: "a@b.com", subject: "Re: Three", text },
+        ],
+      }),
+    );
+    return { update, inIds, or };
+  };
+
+  it("closes the firm, but not one already won or lost", async () => {
+    const { update, inIds, or } = await post("Not interested.");
+    expect(update).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ outcome: "lost" }),
+    );
+    expect(inIds).toHaveBeenCalledWith("id", ["p1"]);
+    expect(or).toHaveBeenCalledWith("outcome.is.null,outcome.eq.on_hold");
+  });
+
+  it("leaves other answers and mail it has seen before alone", async () => {
+    expect((await post("Tell me more.")).update).not.toHaveBeenCalled();
+    expect((await post("Not interested.", false)).update).not.toHaveBeenCalled();
+  });
+});
+
 describe("outreach view", () => {
   it("ignores bots, unknown pages and broken input", async () => {
     for (const request of [

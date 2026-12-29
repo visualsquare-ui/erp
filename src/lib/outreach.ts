@@ -106,6 +106,19 @@ export const getLastActivity = (
 
 export type OutreachTask = { label: string; urgent: boolean };
 
+/** Refused, and has not written again since. These sit apart, below everything else. */
+export const isRejected = (
+  item: StageInput & Pick<OutreachProposalRow, "outcome_at">,
+) => item.outcome === "lost" && !wroteAfterClosing(item);
+
+// Our own mail after their answer means we have dealt with it.
+const wroteAfterClosing = (
+  item: StageInput & Pick<OutreachProposalRow, "outcome_at">,
+) =>
+  Boolean(item.outcome) &&
+  time(item.last_reply_at) >
+    Math.max(time(item.outcome_at), time(item.last_sent_at));
+
 /** What someone has to do now. Null means the next move is not ours yet. */
 export function getOutreachTask(
   item: StageInput &
@@ -122,11 +135,7 @@ export function getOutreachTask(
   const stage = getOutreachStage(item);
 
   // A closed firm that writes again must not stay hidden.
-  if (
-    item.outcome &&
-    time(item.last_reply_at) >
-      Math.max(time(item.outcome_at), time(item.last_sent_at))
-  )
+  if (wroteAfterClosing(item))
     return { label: "답장하기", urgent: true };
   if (stage === "on_hold" || stage === "making") return null;
   if (stage === "won")
@@ -212,6 +221,19 @@ export function stripQuotedText(text: string): string {
 export function looksDeclined(text: string): boolean {
   return /\bno,?\s+thank(?:s|\s+you)\b|\bnot interested\b|\btake (?:the|this|it|our) (?:page |site )?down\b|\bunsubscribe\b|\bremove (?:me|us)\b|\bstop (?:emailing|contacting)\b/i.test(
     text,
+  );
+}
+
+/**
+ * A refusal short and plain enough to file without a person reading it first.
+ * Anything longer, mixed or asking something stays "거절로 보임, 확인", so a lead
+ * is never closed by a stray "unsubscribe" in a signature.
+ */
+export function isClearRefusal(text: string): boolean {
+  return (
+    looksDeclined(text) &&
+    text.length <= 160 &&
+    !/\?|\b(?:but|however|although|unless|instead|maybe|later)\b/i.test(text)
   );
 }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import {
+  isClearRefusal,
   parseIncomingMessage,
   parseRegistration,
   toOutreachEvent,
@@ -77,9 +78,28 @@ export async function POST(request: Request) {
       const { data: inserted, error: eventError } = await supabase
         .from("outreach_events")
         .upsert(events, { onConflict: "source_id", ignoreDuplicates: true })
-        .select("id");
+        .select("proposal_id, declined, snippet");
       if (eventError) return fail("Outreach events failed.", eventError);
       recorded = inserted.length;
+
+      // Only a newly recorded refusal closes a firm. Later syncs skip it, so
+      // staff can set the firm back to "진행 중" and it stays there.
+      const refused = inserted
+        .filter((event) => event.declined && isClearRefusal(event.snippet ?? ""))
+        .map((event) => event.proposal_id);
+      if (refused.length > 0) {
+        const { error: outcomeError } = await supabase
+          .from("outreach_proposals")
+          .update({ outcome: "lost", outcome_at: new Date().toISOString() })
+          .in("id", refused)
+          .or("outcome.is.null,outcome.eq.on_hold");
+        // The mail itself is recorded; the board still shows "거절로 보임, 확인".
+        if (outcomeError)
+          console.error("Outreach refusal filing failed.", {
+            code: outcomeError.code,
+            message: outcomeError.message,
+          });
+      }
     }
   }
 

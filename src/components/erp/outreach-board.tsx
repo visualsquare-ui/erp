@@ -15,6 +15,8 @@ import {
   getLastActivity,
   getOutreachStage,
   getOutreachTask,
+  isRejected,
+  looksDeclined,
   type OutreachEventRow,
   type OutreachItem,
   type OutreachStage,
@@ -153,6 +155,7 @@ export function OutreachBoard({
     stage: getOutreachStage(item),
     field: getField(item.trade),
     task: getOutreachTask(item, today),
+    rejected: isRejected(item),
   }));
   const words = query.trim().toLowerCase();
   const found = rows.filter((row) =>
@@ -164,11 +167,13 @@ export function OutreachBoard({
   const inStage = found.filter((row) => stage === "all" || row.stage === stage);
   const inField = found.filter((row) => field === "all" || row.field === field);
   const shown = inStage.filter((row) => field === "all" || row.field === field);
+  const byClosing = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
+    (b.item.outcome_at ?? "").localeCompare(a.item.outcome_at ?? "");
   const byTask = [
     {
       label: "지금 할 일",
       rows: shown
-        .filter((row) => row.task)
+        .filter((row) => row.task && !row.rejected)
         .sort((a, b) => Number(b.task?.urgent) - Number(a.task?.urgent)),
     },
     {
@@ -186,12 +191,14 @@ export function OutreachBoard({
       rows: shown.filter((row) => row.stage === "making"),
     },
     {
-      label: "보류와 종료",
+      label: "보류와 계약",
       rows: shown
-        .filter((row) => !row.task && row.item.outcome)
-        .sort((a, b) =>
-          (b.item.outcome_at ?? "").localeCompare(a.item.outcome_at ?? ""),
-        ),
+        .filter((row) => !row.task && row.item.outcome && !row.rejected)
+        .sort(byClosing),
+    },
+    {
+      label: "거절됨 (Rejected)",
+      rows: shown.filter((row) => row.rejected).sort(byClosing),
     },
   ];
   // Inside a field, firms keep the order they have in the list by task.
@@ -332,14 +339,26 @@ function OutreachRow({
   item,
   stage,
   task,
+  rejected,
 }: {
   item: OutreachItem;
   stage: OutreachStage;
   task: ReturnType<typeof getOutreachTask>;
+  rejected: boolean;
 }) {
   const badge = stages.find((option) => option.value === stage)!;
   const followUp = getFollowUp(item);
   const { reading } = item;
+  // Their own words, so a wrong filing is easy to spot. A later "thanks" is not the refusal.
+  const refusal = rejected
+    ? item.events
+        .filter((event) => event.kind === "reply" && event.snippet)
+        .sort(
+          (a, b) =>
+            Number(looksDeclined(b.snippet!)) - Number(looksDeclined(a.snippet!)) ||
+            b.occurred_at.localeCompare(a.occurred_at),
+        )[0]?.snippet
+    : null;
   // "잠깐 봄" is a claim about time, so it needs a measured time.
   const interest =
     reading.interest && (reading.interest !== "low" || reading.seconds !== null)
@@ -377,6 +396,11 @@ function OutreachRow({
           <span className="block text-sm text-[var(--muted)]">
             {[item.trade, item.city].filter(Boolean).join(", ")}
           </span>
+          {refusal ? (
+            <span className="mt-1 line-clamp-2 block break-words text-sm">
+              “{refusal}”
+            </span>
+          ) : null}
         </span>
         <span className="justify-self-end lg:justify-self-start">
           <span className={`inline-flex h-6 items-center whitespace-nowrap border px-2 text-xs font-semibold ${badge.tone}`}>

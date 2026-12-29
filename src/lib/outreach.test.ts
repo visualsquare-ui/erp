@@ -6,6 +6,8 @@ import {
   getLastActivity,
   getOutreachStage,
   getOutreachTask,
+  isClearRefusal,
+  isRejected,
   parseIncomingMessage,
   parseRegistration,
   stripQuotedText,
@@ -153,6 +155,16 @@ describe("stage and next task", () => {
     expect(getOutreachTask({ ...held, last_reply_at: "2026-12-24T10:00:00Z" }, now)?.label).toBe("답장하기");
   });
 
+  it("sets a refused firm apart until it writes again", () => {
+    const closed = "2026-12-24T00:00:00Z";
+    const lost = { ...sent, outcome: "lost" as const, outcome_at: closed, last_reply_at: SENT };
+    expect(isRejected(lost)).toBe(true);
+    expect(isRejected({ ...lost, last_sent_at: "2026-12-24T01:00:00Z" })).toBe(true);
+    expect(isRejected({ ...lost, last_reply_at: "2026-12-24T10:00:00Z" })).toBe(false);
+    expect(isRejected({ ...lost, outcome: null, outcome_at: null })).toBe(false);
+    expect(isRejected({ ...lost, outcome: "on_hold" as const })).toBe(false);
+  });
+
   it("keeps the promise to take the page down", () => {
     const lost = { ...sent, outcome: "lost" as const };
     expect(getOutreachTask(lost, now)?.label).toBe("제안서 내리기");
@@ -184,6 +196,19 @@ describe("mail", () => {
     expect(
       toOutreachEvent({ ...message, subject: "No thanks: Pico" })?.declined,
     ).toBe(true);
+  });
+
+  it("closes a firm only on a short, plain refusal", () => {
+    for (const text of ["Not interested.", "No thanks.", "No, thank you. Happy holidays!", "Please remove me from your list."])
+      expect(isClearRefusal(text)).toBe(true);
+    for (const text of [
+      "",
+      "Looks great, call me.",
+      "Not interested in the monthly plan, but I like design A.",
+      "No thanks to the logo. What does the website cost?",
+      `We would love to talk. ${"Our office has been open for years. ".repeat(5)} Unsubscribe`,
+    ])
+      expect(isClearRefusal(text)).toBe(false);
   });
 
   it("ignores our own scheduled mail that has not gone out", () => {
