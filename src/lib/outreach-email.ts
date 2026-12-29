@@ -1,4 +1,9 @@
-import type { OutreachProposalRow, OutreachStats } from "@/lib/outreach";
+import type {
+  OutreachBlockRow,
+  OutreachProposalRow,
+  OutreachStats,
+} from "@/lib/outreach";
+import { getRegion } from "@/lib/outreach-regions";
 
 /**
  * The first email of the $500 website proposal, as approved on 2026-12-26.
@@ -156,21 +161,16 @@ export type FirstEmailCandidate = OutreachProposalRow &
   Pick<
     OutreachStats,
     "first_sent_at" | "last_reply_at" | "declined"
-  >;
+  > & { block?: OutreachBlockRow | null };
 
 const sameEmail = (a: string | null, b: string | null) =>
   Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
 
-/**
- * Reasons to hold this one firm's email, whichever email it is. `history` holds the
- * reasons that come from the mail sent and received so far.
- */
-export function getEmailHolds(
+/** The holds that our own records show, without opening the proposal page. */
+export function getRecordHolds(
   item: FirstEmailCandidate,
   all: FirstEmailCandidate[],
-  assets: ProposalAssets | null,
-  history: string[],
-  image: Design,
+  history: string[] = [],
 ): string[] {
   const holds: string[] = [];
   const others = all.filter(
@@ -182,6 +182,9 @@ export function getEmailHolds(
     holds.push(`이메일 주소 형식이 잘못됐습니다: ${item.email}`);
   if (!item.firm_name.trim()) holds.push("회사명이 없습니다.");
 
+  if (!getRegion(item.city)?.open)
+    holds.push(`아직 열지 않은 지역입니다: ${item.city ?? "도시 없음"}`);
+  if (item.block) holds.push("연락 차단 목록에 있는 업체입니다.");
   if (item.declined || others.some((other) => other.declined))
     holds.push("수신을 거절한 주소입니다.");
   if (item.outcome)
@@ -200,6 +203,22 @@ export function getEmailHolds(
   if (!item.slug.startsWith(`${item.code}-`))
     holds.push(`제안서 주소(${item.slug})가 이 업체(${item.code})의 것이 아닙니다.`);
   if (item.page_down_at) holds.push("제안서 페이지를 내린 업체입니다.");
+  return holds;
+}
+
+/**
+ * Reasons to hold this one firm's email, whichever email it is. `history` holds the
+ * reasons that come from the mail sent and received so far.
+ */
+export function getEmailHolds(
+  item: FirstEmailCandidate,
+  all: FirstEmailCandidate[],
+  assets: ProposalAssets | null,
+  history: string[],
+  image: Design,
+): string[] {
+  const holds = getRecordHolds(item, all, history);
+  if (!item.slug) return holds;
   if (!assets) {
     holds.push("제안서 페이지를 열어 확인하지 못했습니다. 잠시 뒤 다시 확인해 주세요.");
     return holds;

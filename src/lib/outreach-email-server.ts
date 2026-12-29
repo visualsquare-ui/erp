@@ -3,8 +3,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { newYorkDate } from "@/lib/business-days";
 import {
   EMPTY_OUTREACH_STATS,
+  findBlock,
   getFollowUp,
   getOutreachStage,
+  type OutreachBlockRow,
   type OutreachProposalRow,
   type OutreachStats,
 } from "@/lib/outreach";
@@ -91,13 +93,14 @@ export async function getFirstEmail(
   key: { id: string } | { slug: string },
   imageSrc: (slug: string) => string,
 ) {
-  const [proposals, stats, declines] = await Promise.all([
+  const [proposals, stats, declines, blocks] = await Promise.all([
     supabase.from("outreach_proposals").select("*"),
     supabase.from("outreach_proposal_stats").select("*"),
     // The stats keep only the latest answer. One "No thanks" is enough here.
     supabase.from("outreach_events").select("proposal_id").eq("declined", true),
+    supabase.from("outreach_blocks").select("*").is("released_at", null),
   ]);
-  const error = proposals.error ?? stats.error ?? declines.error;
+  const error = proposals.error ?? stats.error ?? declines.error ?? blocks.error;
   if (error) throw new Error(`1차 메일 자료 조회 실패: ${error.message}`);
 
   const statsById = new Map(
@@ -115,6 +118,7 @@ export async function getFirstEmail(
       ...statsById.get(row.id),
       ...row,
       declined: declined.has(row.id),
+      block: findBlock(row, blocks.data as OutreachBlockRow[]),
     }),
   );
   const item = all.find((row) =>

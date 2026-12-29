@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import {
+  asksToStop,
   isClearRefusal,
   parseIncomingMessage,
   parseRegistration,
@@ -99,6 +100,33 @@ export async function POST(request: Request) {
             code: outcomeError.code,
             message: outcomeError.message,
           });
+      }
+
+      // "Unsubscribe" and "stop emailing" end every channel, not only this proposal.
+      const stopped = [
+        ...new Set(
+          inserted
+            .filter((event) => event.declined && asksToStop(event.snippet ?? ""))
+            .map((event) => event.proposal_id),
+        ),
+      ];
+      if (stopped.length > 0) {
+        const { data: firms, error: firmError } = await supabase
+          .from("outreach_proposals")
+          .select("id, firm_name, email, website")
+          .in("id", stopped);
+        if (firmError) return fail("Outreach block lookup failed.", firmError);
+        for (const { id, ...firm } of firms) {
+          const { error: blockError } = await supabase.from("outreach_blocks").insert({
+            ...firm,
+            proposal_id: id,
+            reason: "고객이 연락 중단을 요청한 답장",
+            created_by: "자동",
+          });
+          // 23505: already on the list.
+          if (blockError && blockError.code !== "23505")
+            return fail("Outreach block failed.", blockError);
+        }
       }
     }
   }

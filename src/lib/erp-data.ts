@@ -156,12 +156,14 @@ export async function getLeadsPageData() {
   };
 }
 
-export async function getOutreachPageData() {
-  const { user, supabase } = await getAuthedSupabase("/outreach");
+export async function getOutreachPageData(pathname = "/outreach") {
+  const { user, supabase } = await getAuthedSupabase(pathname);
   const { items, error } = await readOutreachItems(supabase);
   const setupError = error?.message.includes("public.outreach_proposals")
     ? "Supabase에 outreach_proposals 테이블이 아직 없습니다. supabase/migrations/202612220001_outreach_proposals.sql 을 실행해 주세요."
-    : null;
+    : /outreach_(?:approvals|blocks)/.test(error?.message ?? "")
+      ? "Supabase에 승인 자료가 아직 없습니다. supabase/migrations/202612290002_outreach_approvals.sql 을 실행해 주세요."
+      : null;
   if (!setupError) throwIfSupabaseError(error, "제안 현황 조회 실패");
 
   return { user, items, setupError };

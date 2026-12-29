@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useState } from "react";
 
 import {
+  blockOutreachAction,
   convertOutreachAction,
   markOutreachPageDownAction,
+  releaseOutreachBlockAction,
   updateOutreachAction,
   updateOutreachMailingAction,
 } from "@/app/(erp)/actions";
@@ -429,6 +431,11 @@ function OutreachRow({
               우편 {dueDay(item.mailed_on)} 보냄
             </span>
           ) : null}
+          {item.block ? (
+            <span className="mt-1 block text-xs font-semibold text-[#8A1F1F]">
+              연락 차단됨
+            </span>
+          ) : null}
           {refusal ? (
             <span className="mt-1 line-clamp-2 block break-words text-sm">
               “{refusal}”
@@ -455,7 +462,7 @@ function OutreachRow({
           ) : null}
         </span>
         <span className={`col-start-1 row-start-3 text-sm lg:col-start-auto lg:row-start-auto ${task?.urgent ? "font-semibold text-[var(--coral-strong)]" : task ? "" : "text-[var(--muted)]"}`}>
-          {task?.label ?? (followUp ? `${dueDay(followUp.due)} 2차 메일 (${FOLLOW_UP_LABELS[followUp.kind]})` : stage === "making" ? "제안서 올라가면 보내기" : item.outcome ? "-" : "답 기다리기")}
+          {task?.label ?? (item.block ? "연락하지 않기" : followUp ? `${dueDay(followUp.due)} 2차 메일 (${FOLLOW_UP_LABELS[followUp.kind]})` : stage === "making" ? "제안서 올라가면 보내기" : item.outcome ? "-" : "답 기다리기")}
         </span>
         <ChevronDown className="col-start-2 row-start-3 h-4 w-4 justify-self-end lg:col-start-auto lg:row-start-auto text-[var(--muted)] transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
       </summary>
@@ -626,6 +633,7 @@ function OutreachRow({
             <button className="ui-button ui-button-secondary font-semibold!">저장</button>
           </form>
           <MailingForm key={item.mailed_on} item={item} today={today} rejected={rejected} />
+          <BlockForm item={item} />
           {stage === "won" && !item.converted_client_id ? (
             <form action={convertOutreachAction} className="mt-6">
               <input type="hidden" name="proposal_id" value={item.id} />
@@ -668,8 +676,10 @@ function MailingForm({
         />
         우편 보냄
       </label>
-      {rejected && !item.mailed_on ? (
-        <p className="text-[#8A1F1F]">거절한 업체입니다. 우편을 보내지 마세요.</p>
+      {(rejected || item.block) && !item.mailed_on ? (
+        <p className="text-[#8A1F1F]">
+          {item.block ? "연락을 차단한" : "거절한"} 업체입니다. 우편을 보내지 마세요.
+        </p>
       ) : null}
       {mailed ? (
         <label className="block space-y-1.5">
@@ -685,6 +695,54 @@ function MailingForm({
       ) : null}
       <button className="ui-button ui-button-secondary font-semibold!">우편 저장</button>
     </form>
+  );
+}
+
+/** One list for mail, phone and post. */
+function BlockForm({ item }: { item: OutreachItem }) {
+  const { block } = item;
+  return (
+    <div className="mt-8 border-t border-[var(--border)] pt-6">
+      {block ? (
+        <form action={releaseOutreachBlockAction} className="space-y-3">
+          <input type="hidden" name="block_id" value={block.id} />
+          <p className="font-medium text-[#8A1F1F]">메일, 전화, 우편 모두 차단됨</p>
+          <p className="break-words text-[var(--muted)]">
+            {day(block.created_at)} {block.created_by}
+            {block.reason ? `: ${block.reason}` : ""}
+            {block.proposal_id === item.id ? "" : ` (같은 연락처의 ${block.firm_name})`}
+          </p>
+          <p className="text-[var(--muted)]">
+            고객이 다시 연락해도 좋다고 한 경우에만 해제하세요.
+          </p>
+          <button className="ui-button ui-button-secondary font-semibold!">차단 해제</button>
+        </form>
+      ) : (
+        <details>
+          <summary className="flex min-h-10 cursor-pointer items-center font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--coral)]">
+            연락 차단하기
+          </summary>
+          <form action={blockOutreachAction} className="mt-2 space-y-3">
+            <input type="hidden" name="proposal_id" value={item.id} />
+            <p className="text-[var(--muted)]">
+              메일, 전화, 우편을 모두 멈추고
+              {item.outcome === "won" ? " 새 제안을 보내지 않습니다." : " 결과를 거절로 정리합니다."}
+            </p>
+            <label className="block space-y-1.5">
+              <span className="block text-[var(--muted)]">이유</span>
+              <input
+                className="ui-input"
+                name="reason"
+                required
+                maxLength={200}
+                placeholder="예: 전화로 연락 중단 요청"
+              />
+            </label>
+            <button className="ui-button ui-button-secondary font-semibold!">차단 저장</button>
+          </form>
+        </details>
+      )}
+    </div>
   );
 }
 

@@ -73,9 +73,11 @@ describe("a refusal in the mail", () => {
     const or = vi.fn(async () => ({ error: null }));
     const inIds = vi.fn(() => ({ or }));
     const update = vi.fn(() => ({ in: inIds }));
+    const insert = vi.fn(async () => ({ error: null }));
     mocked.mockReturnValue({
       from: () => ({
         update,
+        insert,
         upsert: (rows: unknown[]) => ({
           select: async () => ({ data: isNew ? rows : [], error: null }),
         }),
@@ -91,7 +93,7 @@ describe("a refusal in the mail", () => {
         ],
       }),
     );
-    return { update, inIds, or };
+    return { update, inIds, or, insert };
   };
 
   it("closes the firm, but not one already won or lost", async () => {
@@ -101,6 +103,18 @@ describe("a refusal in the mail", () => {
     );
     expect(inIds).toHaveBeenCalledWith("id", ["p1"]);
     expect(or).toHaveBeenCalledWith("outcome.is.null,outcome.eq.on_hold");
+  });
+
+  it("blocks every channel only when they ask not to be contacted", async () => {
+    expect((await post("Not interested.")).insert).not.toHaveBeenCalled();
+    for (const words of ["Unsubscribe", "Please stop emailing me.", "Do not contact us again."])
+      expect((await post(words)).insert).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ proposal_id: "p1", created_by: "자동" }),
+      );
+    // Long or mixed answers are read by a person first.
+    expect(
+      (await post("Interesting, but please don't email this address, use mine instead.")).insert,
+    ).not.toHaveBeenCalled();
   });
 
   it("leaves other answers and mail it has seen before alone", async () => {

@@ -12,6 +12,7 @@ const firm = (id: string, code: string, values: object = {}) => ({
   slug: `${code}-aaaaaa`,
   firm_name: `${code} Inc.`,
   contact_name: null,
+  city: "Fort Lee, NJ",
   email: `${code}@example.test`,
   outcome: null,
   page_down_at: null,
@@ -23,7 +24,7 @@ const database = (tables: Record<string, unknown[]>) =>
     from: (table: string) => ({
       select: () => {
         const result = { data: tables[table] ?? [], error: null };
-        return Object.assign(Promise.resolve(result), { eq: async () => result });
+        return Object.assign(Promise.resolve(result), { eq: async () => result, is: async () => result });
       },
     }),
   }) as never;

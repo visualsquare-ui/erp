@@ -41,6 +41,8 @@ import {
 } from "@/lib/supabase-schema-errors";
 import type { ProjectStatus, TaskStatus } from "@/types/erp";
 import { parseMailedOn, type OutreachProposalRow } from "@/lib/outreach";
+import { getDesignState, readApprovals } from "@/lib/outreach-approvals";
+import { readOutreachItems } from "@/lib/outreach-items";
 import type { EstimateStatus, MarketingLeadStatus } from "@/types/erp";
 import type { ClientRow, MarketingLeadRow } from "@/types/database";
 
@@ -544,6 +546,7 @@ export async function updateOutreachMailingAction(formData: FormData) {
   }
 
   const { supabase } = await getAuthedSupabase("/outreach");
+  // Records a letter that already went out, so a block does not refuse it.
   const { error } = await supabase
     .from("outreach_proposals")
     .update({ mailed_on: mailedOn })
@@ -554,6 +557,173 @@ export async function updateOutreachMailingAction(formData: FormData) {
   }
 
   revalidatePath("/outreach");
+}
+
+/** Everything the approvals and the block list show depends on the same records. */
+function revalidateOutreach() {
+  revalidatePath("/outreach", "layout");
+}
+
+export async function decideOutreachDesignAction(formData: FormData) {
+  const id = text(formData, "proposal_id");
+  const decision = text(formData, "decision");
+  const note = text(formData, "note");
+  if (
+    !id ||
+    (decision !== "approved" && decision !== "changes") ||
+    // "Change it" says nothing without what to change.
+    (decision === "changes" && !note)
+  ) {
+    return;
+  }
+
+  const { supabase, user } = await getAuthedSupabase("/outreach/approvals");
+  const { items, error: readError } = await readOutreachItems(supabase);
+  if (readError) {
+    throw new Error(`시안 조회 실패: ${readError.message}`);
+  }
+  const item = items.find((row) => row.id === id);
+  if (!item || !getDesignState(item)) {
+    revalidateOutreach();
+    return;
+  }
+
+  const { error } = await supabase.from("outreach_approvals").upsert(
+    {
+      proposal_id: id,
+      kind: "design",
+      decision,
+      note: decision === "changes" ? note : null,
+      decided_by: user.email ?? "Staff",
+      decided_at: new Date().toISOString(),
+    },
+    { onConflict: "proposal_id,kind" },
+  );
+  if (error) {
+    throw new Error(`시안 승인 저장 실패: ${error.message}`);
+  }
+
+  revalidateOutreach();
+}
+
+/** Approves emails. It does not send or schedule them. */
+export async function approveOutreachSendAction(formData: FormData) {
+  const asked = new Set(formData.getAll("send").map(String));
+  if (asked.size === 0) {
+    return;
+  }
+
+  const { supabase, user } = await getAuthedSupabase("/outreach/approvals");
+  const { items, error: readError } = await readOutreachItems(supabase);
+  if (readError) {
+    throw new Error(`발송 승인 조회 실패: ${readError.message}`);
+  }
+  // Read again now: a firm may have answered, or looked, since the page was opened.
+  // The address is part of the key, so what is stored is what was on the screen.
+  const rows = readApprovals(items)
+    .sends.filter(
+      (row) =>
+        !row.approval &&
+        row.holds.length === 0 &&
+        asked.has(`${row.id}:${row.kind}:${row.to}`),
+    )
+    .map((row) => ({
+      proposal_id: row.id,
+      kind: row.kind,
+      decision: "approved",
+      note: null,
+      to_email: row.to,
+      decided_by: user.email ?? "Staff",
+      decided_at: new Date().toISOString(),
+    }));
+  if (rows.length > 0) {
+    const { error } = await supabase
+      .from("outreach_approvals")
+      .upsert(rows, { onConflict: "proposal_id,kind" });
+    if (error) {
+      throw new Error(`발송 승인 저장 실패: ${error.message}`);
+    }
+  }
+
+  revalidateOutreach();
+}
+
+export async function cancelOutreachApprovalAction(formData: FormData) {
+  const id = text(formData, "approval_id");
+  if (!id) {
+    return;
+  }
+
+  const { supabase } = await getAuthedSupabase("/outreach/approvals");
+  const { error } = await supabase.from("outreach_approvals").delete().eq("id", id);
+  if (error) {
+    throw new Error(`승인 취소 실패: ${error.message}`);
+  }
+
+  revalidateOutreach();
+}
+
+/** Ends contact by mail, phone and post, and closes the proposal. */
+export async function blockOutreachAction(formData: FormData) {
+  const id = text(formData, "proposal_id");
+  if (!id) {
+    return;
+  }
+
+  const { supabase, user } = await getAuthedSupabase("/outreach");
+  const { data: firm, error: firmError } = await supabase
+    .from("outreach_proposals")
+    .select("firm_name, email, website, outcome")
+    .eq("id", id)
+    .single();
+  if (firmError) {
+    throw new Error(`업체 조회 실패: ${firmError.message}`);
+  }
+
+  const { outcome, ...contact } = firm;
+  const { error } = await supabase.from("outreach_blocks").insert({
+    ...contact,
+    proposal_id: id,
+    reason: text(formData, "reason"),
+    created_by: user.email ?? "Staff",
+  });
+  // 23505: someone else blocked it a moment ago.
+  if (error && error.code !== "23505") {
+    throw new Error(`연락 차단 저장 실패: ${error.message}`);
+  }
+  if (!outcome || outcome === "on_hold") {
+    const { error: outcomeError } = await supabase
+      .from("outreach_proposals")
+      .update({ outcome: "lost", outcome_at: new Date().toISOString() })
+      .eq("id", id);
+    if (outcomeError) {
+      throw new Error(`결과 저장 실패: ${outcomeError.message}`);
+    }
+  }
+
+  revalidateOutreach();
+}
+
+export async function releaseOutreachBlockAction(formData: FormData) {
+  const id = text(formData, "block_id");
+  if (!id) {
+    return;
+  }
+
+  const { supabase, user } = await getAuthedSupabase("/outreach");
+  const { error } = await supabase
+    .from("outreach_blocks")
+    .update({
+      released_at: new Date().toISOString(),
+      released_by: user.email ?? "Staff",
+    })
+    .eq("id", id)
+    .is("released_at", null);
+  if (error) {
+    throw new Error(`차단 해제 실패: ${error.message}`);
+  }
+
+  revalidateOutreach();
 }
 
 export async function markOutreachPageDownAction(formData: FormData) {

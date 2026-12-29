@@ -58,7 +58,7 @@ describe("postal mailing", () => {
     expect(getOutreachTask(noEmail, now)?.label).toBe("이메일 주소 찾기");
     expect(getOutreachTask({ ...noEmail, mailed_on: "2026-12-29" }, now)).toBeNull();
     expect(getOutreachTask({ ...base, mailed_on: "2026-12-29" }, now)?.label).toBe(
-      "Gmail에서 보내기",
+      "1차 발송 승인",
     );
   });
 });
@@ -78,7 +78,7 @@ describe("stage and next task", () => {
     expect(getOutreachTask(making, now)).toBeNull();
     expect(getOutreachStage({ ...making, outcome: "on_hold" })).toBe("on_hold");
     expect(getOutreachStage({ ...sent, slug: null })).toBe("sent");
-    expect(getOutreachTask(base, now)?.label).toBe("Gmail에서 보내기");
+    expect(getOutreachTask(base, now)?.label).toBe("1차 발송 승인");
   });
 
   it("clears a bounce once the mail is sent again", () => {
@@ -96,7 +96,7 @@ describe("stage and next task", () => {
     expect(getOutreachTask(sent, early)).toBeNull();
     expect(getFollowUp(sent)).toEqual({ kind: "b", due: "2026-12-29" });
     expect(getOutreachTask(sent, later)).toEqual({
-      label: "2차 메일 보내기 (안 본 고객)",
+      label: "2차 발송 승인 (안 본 고객)",
       urgent: false,
     });
     expect(getOutreachTask({ ...sent, sent_count: 2 }, later)).toBeNull();

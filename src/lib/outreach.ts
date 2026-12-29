@@ -43,6 +43,9 @@ export type OutreachProposalRow = {
   memo: string | null;
   /** New York date the printed proposal was posted. */
   mailed_on: string | null;
+  /** Folders of designs A, B and C on the review site, before the page exists. */
+  review_designs?: string[] | null;
+  review_uploaded_at?: string | null;
   converted_client_id: string | null;
   converted_job_id: string | null;
 };
@@ -59,8 +62,69 @@ export type OutreachStats = {
   viewed_designs: string[];
 };
 
+/** "second_a" and "second_b" are the two second emails, to who looked and who did not. */
+export type ApprovalKind = "design" | "first" | "second_a" | "second_b";
+export type OutreachApprovalRow = {
+  id: string;
+  kind: ApprovalKind;
+  decision: "approved" | "changes";
+  note: string | null;
+  to_email: string | null;
+  decided_by: string;
+  decided_at: string;
+};
+
+/** A firm nobody may contact, whether by mail, phone or post. */
+export type OutreachBlockRow = {
+  id: string;
+  proposal_id: string | null;
+  firm_name: string;
+  email: string | null;
+  website: string | null;
+  reason: string | null;
+  created_by: string;
+  created_at: string;
+};
+
+type Gates = {
+  approvals?: OutreachApprovalRow[];
+  block?: OutreachBlockRow | null;
+};
+
 export type OutreachItem = OutreachProposalRow &
-  OutreachStats & { events: OutreachEventRow[]; reading: OutreachReading };
+  OutreachStats & {
+    events: OutreachEventRow[];
+    reading: OutreachReading;
+    approvals: OutreachApprovalRow[];
+    block: OutreachBlockRow | null;
+  };
+
+const norm = (value: string | null | undefined) =>
+  (value ?? "").trim().toLowerCase().replace(/^(?:https?:\/\/)?(?:www\.)?/, "").replace(/\/+$/, "");
+const same = (a: string | null | undefined, b: string | null | undefined) =>
+  norm(a) !== "" && norm(a) === norm(b);
+
+/** The block that covers this firm, also when it was registered again under another code. */
+export const findBlock = (
+  item: Pick<OutreachProposalRow, "id" | "email" | "website">,
+  blocks: OutreachBlockRow[],
+) =>
+  blocks.find(
+    (block) =>
+      block.proposal_id === item.id ||
+      same(block.email, item.email) ||
+      same(block.website, item.website),
+  ) ?? null;
+
+/** An email approval counts only for the kind and the address that were approved. */
+export const getSendApproval = (
+  item: Pick<OutreachProposalRow, "email"> & Gates,
+  kind: Exclude<ApprovalKind, "design">,
+) =>
+  item.approvals?.find(
+    (row) =>
+      row.kind === kind && row.decision === "approved" && same(row.to_email, item.email),
+  ) ?? null;
 
 export const EMPTY_OUTREACH_STATS: OutreachStats = {
   first_sent_at: null,
@@ -146,7 +210,8 @@ export function getOutreachTask(
       | "page_down_at"
       | "converted_client_id"
     > &
-    Pick<OutreachItem, "reading">,
+    Pick<OutreachItem, "reading"> &
+    Gates,
   now = new Date(),
 ): OutreachTask | null {
   const stage = getOutreachStage(item);
@@ -154,6 +219,7 @@ export function getOutreachTask(
   // A closed firm that writes again must not stay hidden.
   if (wroteAfterClosing(item))
     return { label: "답장하기", urgent: true };
+  if (item.block && !item.outcome) return null;
   if (stage === "on_hold" || stage === "making") return null;
   if (stage === "won")
     return item.converted_client_id
@@ -165,7 +231,11 @@ export function getOutreachTask(
       : null;
   if (stage === "bounced") return { label: "이메일 주소 다시 찾기", urgent: true };
   if (stage === "ready") {
-    if (item.email) return { label: "Gmail에서 보내기", urgent: false };
+    if (item.email)
+      return {
+        label: getSendApproval(item, "first") ? "Gmail에서 보내기" : "1차 발송 승인",
+        urgent: false,
+      };
     // Reached by post instead.
     return item.mailed_on ? null : { label: "이메일 주소 찾기", urgent: false };
   }
@@ -183,7 +253,11 @@ export function getOutreachTask(
     const followUp = getFollowUp(item);
     return followUp && followUp.due <= newYorkDate(now)
       ? {
-          label: `2차 메일 보내기 (${FOLLOW_UP_LABELS[followUp.kind]})`,
+          label: `${
+            getSendApproval(item, `second_${followUp.kind}`)
+              ? "2차 메일 보내기"
+              : "2차 발송 승인"
+          } (${FOLLOW_UP_LABELS[followUp.kind]})`,
           urgent: followUp.kind === "a",
         }
       : null;
@@ -202,10 +276,11 @@ export const FOLLOW_UP_LABELS = { a: "본 고객", b: "안 본 고객" } as cons
  * at the last moment moves from b to a. Null once they answer, refuse or bounce.
  */
 export function getFollowUp(
-  item: StageInput & Pick<OutreachItem, "reading">,
+  item: StageInput & Pick<OutreachItem, "reading"> & Gates,
 ): FollowUp | null {
   const stage = getOutreachStage(item);
   if (
+    item.block ||
     (stage !== "sent" && stage !== "viewed") ||
     item.sent_count >= 2 ||
     !item.last_sent_at ||
@@ -237,7 +312,7 @@ export function stripQuotedText(text: string): string {
 }
 
 export function looksDeclined(text: string): boolean {
-  return /\bno,?\s+thank(?:s|\s+you)\b|\bnot interested\b|\btake (?:the|this|it|our) (?:page |site )?down\b|\bunsubscribe\b|\bremove (?:me|us)\b|\bstop (?:emailing|contacting)\b/i.test(
+  return /\bno,?\s+thank(?:s|\s+you)\b|\bnot interested\b|\btake (?:the|this|it|our) (?:page |site )?down\b|\bunsubscribe\b|\bremove (?:me|us)\b|\bstop (?:emailing|contacting)\b|\b(?:do not|don['’]t) (?:contact|email)\b/i.test(
     text,
   );
 }
@@ -254,6 +329,13 @@ export function isClearRefusal(text: string): boolean {
     !/\?|\b(?:but|however|although|unless|instead|maybe|later)\b/i.test(text)
   );
 }
+
+/** Asked not to be contacted at all, which is more than declining this proposal. */
+export const asksToStop = (text: string) =>
+  isClearRefusal(text) &&
+  /\bunsubscribe\b|\bremove (?:me|us)\b|\bstop (?:emailing|contacting)\b|\b(?:do not|don['’]t) (?:contact|email)\b/i.test(
+    text,
+  );
 
 export type IncomingMessage = {
   slug: string;
@@ -341,7 +423,8 @@ export type ProposalRegistration = Pick<
   | "trade"
   | "city"
   | "batch"
->;
+> &
+  Pick<OutreachProposalRow, "review_designs" | "review_uploaded_at">;
 
 export function parseRegistration(value: unknown): ProposalRegistration | null {
   if (!value || typeof value !== "object") return null;
@@ -356,7 +439,17 @@ export function parseRegistration(value: unknown): ProposalRegistration | null {
 
   if (!code || !firmName || (slug && !/^[a-z0-9-]+$/.test(slug))) return null;
 
+  const designs = Array.isArray(v.review_designs) ? v.review_designs : [];
+  const uploaded = new Date(str("review_uploaded_at") ?? "");
+  const review =
+    designs.length === 3 &&
+    designs.every((name) => typeof name === "string" && /^[a-z0-9-]{1,40}$/.test(name)) &&
+    !Number.isNaN(uploaded.getTime())
+      ? { review_designs: designs as string[], review_uploaded_at: uploaded.toISOString() }
+      : { review_designs: null, review_uploaded_at: null };
+
   return {
+    ...review,
     code,
     slug,
     firm_name: firmName,

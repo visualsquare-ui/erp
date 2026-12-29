@@ -38,7 +38,7 @@ const candidate = (
   website: "example.test",
   email: "sandra@example.test",
   trade: null,
-  city: null,
+  city: "Fort Lee, NJ",
   batch: 16,
   outcome: null,
   outcome_at: null,

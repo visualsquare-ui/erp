@@ -71,6 +71,7 @@ const row = (code: string, values = {}) => ({
   slug: `${code}-aaaaaa`,
   firm_name: `${code} Inc.`,
   contact_name: null,
+  city: "Eden, NY",
   email: `${code}@example.test`,
   outcome: null,
   outcome_at: null,
@@ -95,6 +96,7 @@ const database = () => {
       row("gamma"),
       row("delta"),
     ],
+    outreach_blocks: [],
     outreach_proposal_stats: ["alpha", "beta", "gamma", "delta"].map((proposal_id) => ({
       proposal_id,
       first_sent_at: sentAt,
@@ -109,6 +111,7 @@ const database = () => {
         const filters: Record<string, unknown> = {};
         const query = {
           neq: () => query,
+          is: () => query,
           order: () => query,
           limit: () => query,
           eq: (key: string, value: unknown) => ((filters[key] = value), query),
