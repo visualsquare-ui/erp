@@ -11,7 +11,6 @@ import {
   type InvoiceDocument,
 } from "./invoice-document";
 import {
-  buildOtherPaymentNote,
   buildPaymentMemoNote,
   getPaymentInstructions,
 } from "./payment-instructions";
@@ -40,8 +39,6 @@ export async function buildInvoicePdf(invoice: InvoiceDocument) {
     const paymentInstructions = getPaymentInstructions();
     const logoPath = path.join(process.cwd(), "assets", "vs-logo-transparent.png");
     const logoImage = fs.readFileSync(logoPath);
-    const venmoQrPath = path.join(process.cwd(), "assets", "venmo-qr.png");
-    const venmoQrImage = fs.readFileSync(venmoQrPath);
     const fontPath = path.join(
       process.cwd(),
       "node_modules",
@@ -259,7 +256,6 @@ export async function buildInvoicePdf(invoice: InvoiceDocument) {
           });
       });
     });
-    doc.image(venmoQrImage, 506, paymentY + 4, { fit: [54, 54] });
     doc
       .fontSize(7)
       .fillColor(COLORS.coral)
@@ -267,15 +263,6 @@ export async function buildInvoicePdf(invoice: InvoiceDocument) {
         width: 516,
         lineBreak: false,
       });
-    doc
-      .fontSize(7)
-      .fillColor(COLORS.muted)
-      .text(
-        buildOtherPaymentNote(toNumber(invoice.total)),
-        48,
-        paymentY + 76,
-        { width: 516, lineBreak: false },
-      );
 
     doc
       .fontSize(7)
