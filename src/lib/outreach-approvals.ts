@@ -9,6 +9,7 @@ import {
   type OutreachItem,
 } from "@/lib/outreach";
 import { getRecordHolds } from "@/lib/outreach-email";
+import { isGift } from "@/lib/outreach-gifts";
 
 /**
  * The two approvals before a proposal goes out. First the designs, then each email.
@@ -56,6 +57,7 @@ export type SendEntry = {
 
 /** The one email this firm could get next. Null when nothing may be sent soon. */
 export function getSendEntry(item: OutreachItem, now = new Date()): SendEntry | null {
+  if (isGift(item)) return null;
   const scheduled = getScheduledSend(item);
   if (getOutreachStage(item) === "ready")
     return item.email

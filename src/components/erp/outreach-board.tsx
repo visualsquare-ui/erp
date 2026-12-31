@@ -25,6 +25,7 @@ import {
   type OutreachItem,
   type OutreachStage,
 } from "@/lib/outreach";
+import { getGiftDesigns, isGift } from "@/lib/outreach-gifts";
 import {
   FIELDS,
   formatSeconds,
@@ -189,12 +190,22 @@ export function OutreachBoard({
     {
       label: "답을 기다리는 중",
       rows: shown
-        .filter((row) => !row.task && !row.item.outcome && row.stage !== "making")
+        .filter(
+          (row) =>
+            !row.task && !row.item.outcome && row.stage !== "making" && !isGift(row.item),
+        )
         .sort(
           (a, b) =>
             b.item.reading.score - a.item.reading.score ||
             getLastActivity(b.item) - getLastActivity(a.item),
         ),
+    },
+    {
+      label: "감사 선물",
+      rows: shown.filter(
+        (row) =>
+          !row.task && !row.item.outcome && row.stage !== "making" && isGift(row.item),
+      ),
     },
     {
       label: "제작 중",
@@ -258,7 +269,7 @@ export function OutreachBoard({
 
   return (
     <section className="break-keep">
-      <ReadingSummary items={items} />
+      <ReadingSummary items={items.filter((item) => !isGift(item))} />
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="space-y-2">
           <FilterRow label="업종" options={fieldFilters} value={field} onChange={setField} />
@@ -378,6 +389,7 @@ function OutreachRow({
 }) {
   const badge = stages.find((option) => option.value === stage)!;
   const followUp = getFollowUp(item);
+  const gift = isGift(item);
   const { reading } = item;
   // Their own words, so a wrong filing is easy to spot. A later "thanks" is not the refusal.
   const refusal = rejected
@@ -462,7 +474,7 @@ function OutreachRow({
           ) : null}
         </span>
         <span className={`col-start-1 row-start-3 text-sm lg:col-start-auto lg:row-start-auto ${task?.urgent ? "font-semibold text-[var(--coral-strong)]" : task ? "" : "text-[var(--muted)]"}`}>
-          {task?.label ?? (item.block ? "연락하지 않기" : followUp ? `${dueDay(followUp.due)} 2차 메일 (${FOLLOW_UP_LABELS[followUp.kind]})` : stage === "making" ? "제안서 올라가면 보내기" : item.outcome ? "-" : "답 기다리기")}
+          {task?.label ?? (item.block ? "연락하지 않기" : followUp ? `${dueDay(followUp.due)} 2차 메일 (${FOLLOW_UP_LABELS[followUp.kind]})` : stage === "making" ? "제안서 올라가면 보내기" : item.outcome ? "-" : gift ? (reading.count > 0 ? "열어봤습니다" : "아직 안 열어봄") : "답 기다리기")}
         </span>
         <ChevronDown className="col-start-2 row-start-3 h-4 w-4 justify-self-end lg:col-start-auto lg:row-start-auto text-[var(--muted)] transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
       </summary>
@@ -476,7 +488,7 @@ function OutreachRow({
           </p>
           {item.website ? (
             <p className="mt-1">
-              <Outside href={`http://${item.website}/`} label={`지금 사이트 ${item.website}`}>
+              <Outside href={`http://${item.website}`} label={`지금 사이트 ${item.website}`}>
                 {item.website}
               </Outside>
             </p>
@@ -492,7 +504,7 @@ function OutreachRow({
               {stage === "ready" ? "Gmail 초안 열기" : "Gmail 대화 보기"}
             </a>
           ) : null}
-          {stage === "ready" ? (
+          {stage === "ready" && !gift ? (
             <Link
               href={`/outreach/${item.id}/email`}
               prefetch={false}
@@ -531,7 +543,7 @@ function OutreachRow({
               <p className="text-[var(--muted)]">{day(item.page_down_at)}에 내렸습니다.</p>
             ) : (
               <ul className="grid grid-cols-3 gap-3">
-                {["a", "b", "c"].map((design) => (
+                {(getGiftDesigns(item) ?? ["a", "b", "c"]).map((design) => (
                   <li key={design}>
                     <a
                       href={proposalUrl(item.slug!, design)}
@@ -576,9 +588,11 @@ function OutreachRow({
                 <Fact label="제안서 읽은 깊이">
                   {reading.proposalScroll === null ? "측정 전" : `${reading.proposalScroll}%`}
                 </Fact>
-                <Fact label="가격 부분">
-                  {reading.sawPrice ? "봄" : reading.proposalScroll === null ? "측정 전" : "못 봄"}
-                </Fact>
+                {gift ? null : (
+                  <Fact label="가격 부분">
+                    {reading.sawPrice ? "봄" : reading.proposalScroll === null ? "측정 전" : "못 봄"}
+                  </Fact>
+                )}
                 <Fact label="기기">
                   {reading.browsers > 0 ? `${reading.browsers}대` : "측정 전"}
                 </Fact>

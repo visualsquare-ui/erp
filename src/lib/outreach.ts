@@ -1,4 +1,5 @@
 import { addBusinessDays, newYorkDate, toMailingDay } from "@/lib/business-days";
+import { isGift } from "@/lib/outreach-gifts";
 import { getFirstLook, type OutreachReading } from "@/lib/outreach-visits";
 
 export type OutreachOutcome = "won" | "lost" | "on_hold";
@@ -218,6 +219,7 @@ export function getOutreachTask(
   item: StageInput &
     Pick<
       OutreachProposalRow,
+      | "code"
       | "email"
       | "mailed_on"
       | "outcome_at"
@@ -234,6 +236,8 @@ export function getOutreachTask(
   if (wroteAfterClosing(item))
     return { label: "답장하기", urgent: true };
   if (item.block && !item.outcome) return null;
+  // A gift asks nothing of us but an answer when they write.
+  if (isGift(item) && !item.outcome && stage !== "replied") return null;
   if (stage === "on_hold" || stage === "making") return null;
   if (stage === "won")
     return item.converted_client_id
@@ -293,11 +297,12 @@ export const FOLLOW_UP_LABELS = { a: "본 고객", b: "안 본 고객" } as cons
  * at the last moment moves from b to a. Null once they answer, refuse or bounce.
  */
 export function getFollowUp(
-  item: StageInput & Pick<OutreachItem, "reading"> & Gates,
+  item: StageInput & Pick<OutreachItem, "code" | "reading"> & Gates,
 ): FollowUp | null {
   const stage = getOutreachStage(item);
   if (
     item.block ||
+    isGift(item) ||
     (stage !== "sent" && stage !== "viewed") ||
     item.sent_count >= 2 ||
     !item.last_sent_at ||

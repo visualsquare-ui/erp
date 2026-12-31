@@ -10,6 +10,7 @@ import {
   type OutreachProposalRow,
   type OutreachStats,
 } from "@/lib/outreach";
+import { isGift } from "@/lib/outreach-gifts";
 import { readVisits, toViewStats, type OutreachVisitRow } from "@/lib/outreach-visits";
 
 /** Every proposal with its mail and visits, read the same way by the list and the mail. */
@@ -55,6 +56,8 @@ export async function readOutreachItems(supabase: SupabaseClient) {
       const reading = readVisits(
         outreach_visits,
         [
+          // No email starts the count for a gift, so its registration does.
+          isGift(row) ? row.created_at : null,
           own.first_sent_at,
           own.last_sent_at,
           ...outreach_events

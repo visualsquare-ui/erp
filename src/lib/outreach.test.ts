@@ -22,6 +22,7 @@ const base = {
   ...EMPTY_OUTREACH_STATS,
   outcome: null,
   outcome_at: null,
+  code: "alpha",
   slug: "a-1",
   email: "a@b.com",
   mailed_on: null,

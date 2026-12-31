@@ -1,3 +1,4 @@
+import { isGift } from "@/lib/outreach-gifts";
 import type {
   OutreachBlockRow,
   OutreachProposalRow,
@@ -195,6 +196,7 @@ export function getRecordHolds(
 
   if (!getRegion(item.city)?.open)
     holds.push(`아직 열지 않은 지역입니다: ${item.city ?? "도시 없음"}`);
+  if (isGift(item)) holds.push("감사 선물로 드린 사이트입니다. 영업 메일을 보내지 않습니다.");
   if (item.block) holds.push("연락 차단 목록에 있는 업체입니다.");
   if (item.declined || others.some((other) => other.declined))
     holds.push("수신을 거절한 주소입니다.");
