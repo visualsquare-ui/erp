@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { getSendEntry } from "./outreach-approvals";
 import { getRecordHolds } from "./outreach-email";
-import { getGiftDesigns, isGift } from "./outreach-gifts";
+import { getGiftDesigns, getPageDesigns, isGift } from "./outreach-gifts";
 import { readOutreachItems } from "./outreach-items";
 import { getFollowUp, getOutreachStage, getOutreachTask } from "./outreach";
 
@@ -97,5 +97,11 @@ describe("websites given as a thank-you", () => {
     expect(getGiftDesigns({ code: "mundus" })).toEqual(["a"]);
     expect(getGiftDesigns({ code: "alpha" })).toBeNull();
     expect(isGift({ code: "toString" })).toBe(false);
+  });
+
+  it("shows only the designs that are on a firm's page", () => {
+    expect(getPageDesigns({ code: "alpha", review_designs: ["a", "b"] })).toEqual(["a", "b"]);
+    expect(getPageDesigns({ code: "alpha", review_designs: null })).toEqual(["a", "b", "c"]);
+    expect(getPageDesigns({ code: "mundus" })).toEqual(["a"]);
   });
 });

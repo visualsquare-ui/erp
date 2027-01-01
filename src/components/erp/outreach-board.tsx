@@ -25,7 +25,7 @@ import {
   type OutreachItem,
   type OutreachStage,
 } from "@/lib/outreach";
-import { getGiftDesigns, isGift } from "@/lib/outreach-gifts";
+import { getPageDesigns, isGift } from "@/lib/outreach-gifts";
 import {
   FIELDS,
   formatSeconds,
@@ -542,8 +542,10 @@ function OutreachRow({
             ) : item.page_down_at ? (
               <p className="text-[var(--muted)]">{day(item.page_down_at)}에 내렸습니다.</p>
             ) : (
-              <ul className="grid grid-cols-3 gap-3">
-                {(getGiftDesigns(item) ?? ["a", "b", "c"]).map((design) => (
+              <ul
+                className={`grid gap-3 ${getPageDesigns(item).length === 2 ? "grid-cols-2" : "grid-cols-3"}`}
+              >
+                {getPageDesigns(item).map((design) => (
                   <li key={design}>
                     <a
                       href={proposalUrl(item.slug!, design)}
