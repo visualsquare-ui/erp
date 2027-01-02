@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowUpRight, ChevronDown, Eye, Mail, Search } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronsUpDown, Eye, Mail, Search } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { unstable_rethrow } from "next/navigation";
+import { useOptimistic, useState, useTransition } from "react";
 
 import {
   blockOutreachAction,
@@ -11,6 +12,7 @@ import {
   releaseOutreachBlockAction,
   updateOutreachAction,
   updateOutreachMailingAction,
+  updateOutreachPotentialAction,
 } from "@/app/(erp)/actions";
 import { newYorkDate } from "@/lib/business-days";
 import {
@@ -315,8 +317,9 @@ export function OutreachBoard({
                 </span>
               </h2>
               <div className="ui-card">
-                <div className="hidden grid-cols-[minmax(0,1fr)_6rem_5rem_7rem_12rem_2rem] gap-4 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-3 text-xs font-bold text-[var(--muted)] lg:grid">
+                <div className="hidden grid-cols-[minmax(0,1fr)_4.5rem_6rem_5rem_7rem_12rem_2rem] gap-4 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-3 text-xs font-bold text-[var(--muted)] xl:grid">
                   <span>업체</span>
+                  <span>포텐셜</span>
                   <span>단계</span>
                   <span>보낸 날</span>
                   <span>열람</span>
@@ -432,7 +435,7 @@ function OutreachRow({
 
   return (
     <details className="group border-b border-[var(--border)] last:border-b-0">
-      <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-5 py-4 hover:bg-[#FAF9F8] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--coral)] lg:grid-cols-[minmax(0,1fr)_6rem_5rem_7rem_12rem_2rem] [&::-webkit-details-marker]:hidden">
+      <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-2 px-5 py-4 hover:bg-[#FAF9F8] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--coral)] xl:grid-cols-[minmax(0,1fr)_4.5rem_6rem_5rem_7rem_12rem_2rem] [&::-webkit-details-marker]:hidden">
         <span className="min-w-0">
           <span className="block font-semibold">{item.firm_name}</span>
           <span className="block text-sm text-[var(--muted)]">
@@ -454,18 +457,19 @@ function OutreachRow({
             </span>
           ) : null}
         </span>
-        <span className="justify-self-end lg:justify-self-start">
+        <PotentialPicker item={item} />
+        <span className="col-span-2 col-start-2 row-start-1 justify-self-end xl:col-span-1 xl:col-start-auto xl:row-start-auto xl:justify-self-start">
           <span className={`inline-flex h-6 items-center whitespace-nowrap border px-2 text-xs font-semibold ${badge.tone}`}>
             {badge.label}
           </span>
         </span>
-        <span className={`col-start-1 row-start-2 text-sm tabular-nums lg:col-start-auto lg:row-start-auto ${item.last_sent_at ? "" : "hidden lg:block"}`}>
-          <span className="text-[var(--muted)] lg:hidden">보냄 </span>
+        <span className={`col-start-1 row-start-2 text-sm tabular-nums xl:col-start-auto xl:row-start-auto ${item.last_sent_at ? "" : "hidden xl:block"}`}>
+          <span className="text-[var(--muted)] xl:hidden">보냄 </span>
           {day(item.last_sent_at)}
           {item.sent_count > 1 ? ` (${item.sent_count}통)` : ""}
         </span>
-        <span className={`col-start-2 row-start-2 text-right text-sm tabular-nums lg:col-start-auto lg:row-start-auto lg:text-left ${views ? "" : "hidden lg:block"}`}>
-          <span className="text-[var(--muted)] lg:hidden">열람 </span>
+        <span className={`col-span-2 col-start-2 row-start-2 text-right text-sm tabular-nums xl:col-span-1 xl:col-start-auto xl:row-start-auto xl:text-left ${views ? "" : "hidden xl:block"}`}>
+          <span className="text-[var(--muted)] xl:hidden">열람 </span>
           {views ?? "-"}
           {interest ? (
             <span className={`block text-xs font-semibold ${interest.tone}`}>
@@ -473,10 +477,10 @@ function OutreachRow({
             </span>
           ) : null}
         </span>
-        <span className={`col-start-1 row-start-3 text-sm lg:col-start-auto lg:row-start-auto ${task?.urgent ? "font-semibold text-[var(--coral-strong)]" : task ? "" : "text-[var(--muted)]"}`}>
+        <span className={`col-start-1 row-start-3 text-sm xl:col-start-auto xl:row-start-auto ${task?.urgent ? "font-semibold text-[var(--coral-strong)]" : task ? "" : "text-[var(--muted)]"}`}>
           {task?.label ?? (item.block ? "연락하지 않기" : followUp ? `${dueDay(followUp.due)} 2차 메일 (${FOLLOW_UP_LABELS[followUp.kind]})` : stage === "making" ? "제안서 올라가면 보내기" : item.outcome ? "-" : gift ? (reading.count > 0 ? "열어봤습니다" : "아직 안 열어봄") : "답 기다리기")}
         </span>
-        <ChevronDown className="col-start-2 row-start-3 h-4 w-4 justify-self-end lg:col-start-auto lg:row-start-auto text-[var(--muted)] transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+        <ChevronDown className="col-start-3 row-start-3 h-4 w-4 justify-self-end xl:col-start-auto xl:row-start-auto text-[var(--muted)] transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
       </summary>
 
       <div className="grid gap-x-10 gap-y-8 border-t border-[var(--border)] px-5 pb-8 pt-6 text-sm lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,16rem)]">
@@ -665,6 +669,68 @@ function OutreachRow({
         </section>
       </div>
     </details>
+  );
+}
+
+/** The owner's own score, saved as soon as it is picked. Opening the row is not needed. */
+function PotentialPicker({ item }: { item: OutreachItem }) {
+  const [score, setScore] = useOptimistic(item.potential_score ?? null);
+  const [saving, startSaving] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  const save = (value: string) =>
+    startSaving(async () => {
+      setScore(value ? Number(value) : null);
+      let failed: string | null;
+      try {
+        failed = (await updateOutreachPotentialAction(item.id, value)).error;
+      } catch (reason) {
+        unstable_rethrow(reason);
+        failed = "저장하지 못했습니다. 다시 골라 주세요.";
+      }
+      startSaving(() => setError(failed));
+    });
+
+  return (
+    <>
+      <span className="col-start-2 row-start-3 flex items-center gap-2 justify-self-end xl:col-start-auto xl:row-start-auto xl:justify-self-start">
+        <span className="text-sm text-[var(--muted)] xl:hidden" aria-hidden="true">
+          포텐셜
+        </span>
+        <span
+          aria-busy={saving}
+          className={`relative inline-flex h-10 w-14 items-center justify-center gap-1 border tabular-nums hover:border-[var(--coral)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--coral)] ${
+            score === null
+              ? "border-dashed border-[var(--border-strong)] bg-white text-[var(--muted)]"
+              : "border-[var(--coral)] bg-white text-[var(--coral-strong)]"
+          }`}
+        >
+          <span className={score === null ? "" : "text-lg font-bold"} aria-hidden="true">
+            {score ?? "-"}
+          </span>
+          <ChevronsUpDown className="h-3 w-3 opacity-60" aria-hidden="true" />
+          {/* The phone's own list opens. 16px text keeps iPhones from zooming in. */}
+          <select
+            aria-label={`${item.firm_name} 포텐셜 점수`}
+            value={score ?? ""}
+            onChange={(event) => save(event.target.value)}
+            className="absolute inset-0 h-full w-full cursor-pointer text-base! opacity-0"
+          >
+            <option value="">{score === null ? "점수 없음" : "점수 지우기"}</option>
+            {Array.from({ length: 10 }, (_, index) => 10 - index).map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </span>
+      </span>
+      {error ? (
+        <span role="alert" className="order-last col-span-full text-sm text-[#8A1F1F]">
+          {error}
+        </span>
+      ) : null}
+    </>
   );
 }
 

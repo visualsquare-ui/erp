@@ -53,7 +53,7 @@ export async function POST(request: Request) {
   const supabase = createServiceClient();
 
   if (registrations.length > 0) {
-    // Outcome and memo are not in the payload, so staff decisions survive.
+    // Outcome, memo and potential score are not in the payload, so staff decisions survive.
     const { error } = await supabase
       .from("outreach_proposals")
       .upsert(registrations, { onConflict: "code" });

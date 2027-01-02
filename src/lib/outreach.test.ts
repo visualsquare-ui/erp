@@ -10,6 +10,7 @@ import {
   isRejected,
   parseIncomingMessage,
   parseMailedOn,
+  parsePotentialScore,
   parseRegistration,
   stripQuotedText,
   toOutreachEvent,
@@ -26,6 +27,7 @@ const base = {
   slug: "a-1",
   email: "a@b.com",
   mailed_on: null,
+  potential_score: null,
   page_down_at: null,
   converted_client_id: null,
   reading: readVisits([], []),
@@ -42,6 +44,25 @@ const message = {
   auto: false,
   spam: false,
 };
+
+describe("potential score", () => {
+  it("takes whole numbers from 1 to 10 and clears on empty", () => {
+    for (let score = 1; score <= 10; score++)
+      expect(parsePotentialScore(String(score))).toBe(score);
+    expect(parsePotentialScore("")).toBeNull();
+  });
+
+  it("refuses everything else", () => {
+    for (const value of ["0", "11", "-1", "7.5", "07", " 7", "1e1", "일곱", null, undefined, 7])
+      expect(parsePotentialScore(value)).toBeUndefined();
+  });
+
+  it("is not sent when a firm is registered again", () => {
+    expect(
+      parseRegistration({ code: "a", firm_name: "A", potential_score: 3 }),
+    ).not.toHaveProperty("potential_score");
+  });
+});
 
 describe("postal mailing", () => {
   it("keeps the date only while the box is ticked", () => {

@@ -44,6 +44,8 @@ export type OutreachProposalRow = {
   memo: string | null;
   /** New York date the printed proposal was posted. */
   mailed_on: string | null;
+  /** The owner's own 1 to 10. Not the interest that `reading` works out from visits. */
+  potential_score: number | null;
   /** Folders of designs A, B and C on the review site, before the page exists. */
   review_designs?: string[] | null;
   review_uploaded_at?: string | null;
@@ -196,6 +198,14 @@ export function parseMailedOn(
   // "2027-02-31" would otherwise roll over to March.
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
     ? value
+    : undefined;
+}
+
+/** The score picked in the list. Null clears it, undefined means it cannot be saved. */
+export function parsePotentialScore(value: unknown): number | null | undefined {
+  if (value === "") return null;
+  return typeof value === "string" && /^(?:[1-9]|10)$/.test(value)
+    ? Number(value)
     : undefined;
 }
 

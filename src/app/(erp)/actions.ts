@@ -40,7 +40,7 @@ import {
   getVendorBillSchemaHint,
 } from "@/lib/supabase-schema-errors";
 import type { ProjectStatus, TaskStatus } from "@/types/erp";
-import { parseMailedOn, type OutreachProposalRow } from "@/lib/outreach";
+import { parseMailedOn, parsePotentialScore, type OutreachProposalRow } from "@/lib/outreach";
 import { getDesignState, readApprovals } from "@/lib/outreach-approvals";
 import { readOutreachItems } from "@/lib/outreach-items";
 import type { EstimateStatus, MarketingLeadStatus } from "@/types/erp";
@@ -557,6 +557,32 @@ export async function updateOutreachMailingAction(formData: FormData) {
   }
 
   revalidatePath("/outreach");
+}
+
+/** Saved straight from the list, so a failure comes back to the row instead of closing the page. */
+export async function updateOutreachPotentialAction(
+  id: string,
+  value: string,
+): Promise<{ error: string | null }> {
+  const score = parsePotentialScore(value);
+  if (typeof id !== "string" || !id || score === undefined) {
+    return { error: "1부터 10까지만 저장할 수 있습니다." };
+  }
+
+  const { supabase } = await getAuthedSupabase("/outreach");
+  const { data, error } = await supabase
+    .from("outreach_proposals")
+    .update({ potential_score: score })
+    .eq("id", id)
+    .select("id");
+
+  if (error || data.length === 0) {
+    console.error("Outreach potential score failed.", error);
+    return { error: "저장하지 못했습니다. 다시 골라 주세요." };
+  }
+
+  revalidatePath("/outreach");
+  return { error: null };
 }
 
 /** Everything the approvals and the block list show depends on the same records. */

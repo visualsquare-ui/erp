@@ -32,6 +32,7 @@ const item = (values: Partial<OutreachItem> = {}): OutreachItem => ({
   page_down_at: null,
   memo: null,
   mailed_on: null,
+  potential_score: null,
   converted_client_id: null,
   converted_job_id: null,
   events: [],

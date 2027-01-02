@@ -34,7 +34,7 @@ describe("outreach sync", () => {
     expect(mocked).not.toHaveBeenCalled();
   });
 
-  it("records known offices only and never sends an outcome", async () => {
+  it("records known offices only and never sends an outcome or a score", async () => {
     vi.stubEnv("OUTREACH_SYNC_SECRET", "right");
     const upsert = vi.fn((rows: unknown[]) =>
       Object.assign(Promise.resolve({ error: null }), {
@@ -51,7 +51,7 @@ describe("outreach sync", () => {
     const at = "2026-12-23T01:51:00Z";
     const response = await POST(
       call("right", {
-        proposals: [{ code: "a", slug: "a-1", firm_name: "A", outcome: "won" }],
+        proposals: [{ code: "a", slug: "a-1", firm_name: "A", outcome: "won", potential_score: 1 }],
         messages: [
           { slug: "a-1", messageId: "m1", at, direction: "out" },
           { slug: "zzz", messageId: "m2", at, direction: "out" },
@@ -61,6 +61,7 @@ describe("outreach sync", () => {
 
     expect(await response.json()).toEqual({ ok: true, registered: 1, recorded: 1 });
     expect(upsert.mock.calls[0][0][0]).not.toHaveProperty("outcome");
+    expect(upsert.mock.calls[0][0][0]).not.toHaveProperty("potential_score");
     expect(upsert.mock.calls[1][0]).toEqual([
       expect.objectContaining({ proposal_id: "p1", kind: "sent", source_id: "gmail:m1" }),
     ]);
