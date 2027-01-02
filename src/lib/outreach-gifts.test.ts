@@ -30,6 +30,7 @@ const row = (code: string, values = {}) => ({
   contact_name: null,
   email: null,
   website: null,
+  site_builder: null,
   trade: null,
   city: "Fort Lee, NJ",
   batch: null,

@@ -35,6 +35,8 @@ export type OutreachProposalRow = {
   contact_name: string | null;
   email: string | null;
   website: string | null;
+  /** What their current site is made with. "unknown" opened but shows no mark, null was not checked. */
+  site_builder: string | null;
   trade: string | null;
   city: string | null;
   batch: number | null;
@@ -472,7 +474,8 @@ export type ProposalRegistration = Pick<
   | "city"
   | "batch"
 > &
-  Pick<OutreachProposalRow, "review_designs" | "review_uploaded_at">;
+  Pick<OutreachProposalRow, "review_designs" | "review_uploaded_at"> &
+  Partial<Pick<OutreachProposalRow, "site_builder">>;
 
 export function parseRegistration(value: unknown): ProposalRegistration | null {
   if (!value || typeof value !== "object") return null;
@@ -499,6 +502,10 @@ export function parseRegistration(value: unknown): ProposalRegistration | null {
 
   return {
     ...review,
+    // Left out when the tool did not send it, so what is saved stays.
+    ...("site_builder" in v
+      ? { site_builder: str("site_builder")?.slice(0, 40) ?? null }
+      : {}),
     code,
     slug,
     firm_name: firmName,

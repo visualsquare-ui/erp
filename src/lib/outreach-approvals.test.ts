@@ -24,6 +24,7 @@ const item = (values: Partial<OutreachItem> = {}): OutreachItem => ({
   contact_name: null,
   email: "a@alpha.test",
   website: "alpha.test",
+  site_builder: null,
   trade: null,
   city: "Eden, NY",
   batch: null,

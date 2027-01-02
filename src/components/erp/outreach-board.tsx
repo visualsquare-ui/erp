@@ -180,7 +180,7 @@ export function OutreachBoard({
   }));
   const words = query.trim().toLowerCase();
   const matched = rows.filter((row) =>
-    [row.item.firm_name, row.item.contact_name, row.item.email, row.item.city, row.item.trade, row.item.memo]
+    [row.item.firm_name, row.item.contact_name, row.item.email, row.item.city, row.item.trade, row.item.memo, row.item.site_builder]
       .join(" ")
       .toLowerCase()
       .includes(words),
@@ -316,7 +316,7 @@ export function OutreachBoard({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="업체, 이메일, 지역"
+            placeholder="업체, 이메일, 지역, Wix"
           />
         </label>
       </div>
@@ -461,6 +461,12 @@ function OutreachRow({
           <span className="block font-semibold">{item.firm_name}</span>
           <span className="block text-sm text-[var(--muted)]">
             {[item.trade, item.city].filter(Boolean).join(", ")}
+            {item.site_builder && item.site_builder !== "unknown" ? (
+              <span className="whitespace-nowrap">
+                {" · "}
+                <span className="font-medium text-[var(--foreground)]">{item.site_builder} 사이트</span>
+              </span>
+            ) : null}
           </span>
           {item.mailed_on ? (
             <span className="mt-1 block text-xs font-semibold tabular-nums text-[var(--info)]">
@@ -516,6 +522,13 @@ function OutreachRow({
               <Outside href={`http://${item.website}`} label={`지금 사이트 ${item.website}`}>
                 {item.website}
               </Outside>
+              <span className="mt-1 block text-[var(--muted)]">
+                {item.site_builder === "unknown"
+                  ? "제작 도구 표시 없음"
+                  : item.site_builder
+                    ? `${item.site_builder}로 만든 사이트`
+                    : "제작 도구 확인 안 됨"}
+              </span>
             </p>
           ) : null}
           {item.email && stage !== "making" ? (

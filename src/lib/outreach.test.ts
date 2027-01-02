@@ -46,6 +46,16 @@ const message = {
   spam: false,
 };
 
+describe("what the current site is made with", () => {
+  const firm = { code: "a", firm_name: "A" };
+
+  it("is saved when the tool sends it and left alone when it does not", () => {
+    expect(parseRegistration({ ...firm, site_builder: " Wix " })?.site_builder).toBe("Wix");
+    expect(parseRegistration({ ...firm, site_builder: null })?.site_builder).toBeNull();
+    expect(parseRegistration(firm)).not.toHaveProperty("site_builder");
+  });
+});
+
 describe("potential score", () => {
   it("takes whole numbers from 1 to 10 and clears on empty", () => {
     for (let score = 1; score <= 10; score++)

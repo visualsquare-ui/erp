@@ -37,6 +37,7 @@ const candidate = (
   created_at: "2026-12-26T00:00:00Z",
   code: "sgbookkeeping",
   website: "example.test",
+  site_builder: null,
   email: "sandra@example.test",
   trade: null,
   city: "Fort Lee, NJ",
