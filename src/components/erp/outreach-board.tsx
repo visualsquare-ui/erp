@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, ChevronDown, ChevronsUpDown, Eye, Mail, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpRight, ChevronDown, ChevronsUpDown, Eye, Mail, Search } from "lucide-react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
@@ -16,6 +16,7 @@ import {
 } from "@/app/(erp)/actions";
 import { newYorkDate } from "@/lib/business-days";
 import {
+  byPotential,
   FOLLOW_UP_LABELS,
   getFollowUp,
   getLastActivity,
@@ -26,6 +27,7 @@ import {
   type OutreachEventRow,
   type OutreachItem,
   type OutreachStage,
+  type PotentialOrder,
 } from "@/lib/outreach";
 import { getPageDesigns, isGift } from "@/lib/outreach-gifts";
 import {
@@ -135,6 +137,12 @@ const day = (value: string | null) => (value ? date.format(new Date(value)) : "-
 /** "2027-01-04" is already a New York date. */
 const dueDay = (value: string) => value.slice(5).split("-").map(Number).join("/");
 
+const potentialOrders: { value: PotentialOrder | "none"; label: string }[] = [
+  { value: "none", label: "기본 순서" },
+  { value: "high", label: "포텐셜 높은 순" },
+  { value: "low", label: "포텐셜 낮은 순" },
+];
+
 type Mailing = "all" | "mailed" | "not_mailed";
 const inMailing = (item: OutreachItem, mailing: Mailing) =>
   mailing === "all" || Boolean(item.mailed_on) === (mailing === "mailed");
@@ -160,6 +168,7 @@ export function OutreachBoard({
   const [field, setField] = useState<OutreachField | "all">("all");
   const [mailing, setMailing] = useState<Mailing>("all");
   const [byField, setByField] = useState(false);
+  const [order, setOrder] = useState<PotentialOrder | "none">("none");
   const [query, setQuery] = useState("");
   const today = new Date(now);
   const rows = items.map((item) => ({
@@ -233,7 +242,15 @@ export function OutreachBoard({
           rows: inOrder.filter((row) => row.field === label),
         }))
       : byTask
-  ).filter((group) => group.rows.length > 0);
+  )
+    .filter((group) => group.rows.length > 0)
+    .map(({ label, rows }) => ({
+      label,
+      rows:
+        order === "none"
+          ? rows
+          : rows.toSorted((a, b) => byPotential(order)(a.item, b.item)),
+    }));
   // Each row of buttons counts what a click on it would show.
   const stageFilters = [
     { value: "all" as const, label: "전체", count: inField.length },
@@ -286,6 +303,10 @@ export function OutreachBoard({
             value={byField ? "field" : "task"}
             onChange={(value) => setByField(value === "field")}
           />
+          {/* Wide screens sort from the table heading instead. */}
+          <div className="xl:hidden">
+            <FilterRow label="정렬" options={potentialOrders} value={order} onChange={setOrder} />
+          </div>
         </div>
         <label className="relative block md:w-64">
           <span className="sr-only">업체 찾기</span>
@@ -319,7 +340,7 @@ export function OutreachBoard({
               <div className="ui-card">
                 <div className="hidden grid-cols-[minmax(0,1fr)_4.5rem_6rem_5rem_7rem_12rem_2rem] gap-4 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-3 text-xs font-bold text-[var(--muted)] xl:grid">
                   <span>업체</span>
-                  <span>포텐셜</span>
+                  <PotentialHeading order={order} onChange={setOrder} />
                   <span>단계</span>
                   <span>보낸 날</span>
                   <span>열람</span>
@@ -669,6 +690,33 @@ function OutreachRow({
         </section>
       </div>
     </details>
+  );
+}
+
+/** Each click moves on: highest first, lowest first, then the list's own order. */
+function PotentialHeading({
+  order,
+  onChange,
+}: {
+  order: PotentialOrder | "none";
+  onChange: (order: PotentialOrder | "none") => void;
+}) {
+  const step = potentialOrders.findIndex(({ value }) => value === order);
+  const next = potentialOrders[(step + 1) % potentialOrders.length];
+  const Icon = order === "high" ? ArrowDown : order === "low" ? ArrowUp : ChevronsUpDown;
+  return (
+    <button
+      type="button"
+      title={`누르면 ${next.label}`}
+      aria-label={`포텐셜, 지금 ${potentialOrders[step].label}. 누르면 ${next.label}`}
+      onClick={() => onChange(next.value)}
+      className={`-my-3 inline-flex items-center gap-1 justify-self-start py-3 hover:text-[var(--coral-strong)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--coral)] ${
+        order === "none" ? "" : "text-[var(--coral-strong)]"
+      }`}
+    >
+      포텐셜
+      <Icon className="h-3 w-3" aria-hidden="true" />
+    </button>
   );
 }
 

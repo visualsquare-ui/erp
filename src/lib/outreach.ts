@@ -209,6 +209,22 @@ export function parsePotentialScore(value: unknown): number | null | undefined {
     : undefined;
 }
 
+export type PotentialOrder = "high" | "low";
+
+/** Sorts by the owner's score. Firms without one stay last either way, in the order they had. */
+export const byPotential =
+  (order: PotentialOrder) =>
+  (
+    a: Pick<OutreachProposalRow, "potential_score">,
+    b: Pick<OutreachProposalRow, "potential_score">,
+  ) => {
+    if (a.potential_score === null || b.potential_score === null)
+      return Number(a.potential_score === null) - Number(b.potential_score === null);
+    return order === "high"
+      ? b.potential_score - a.potential_score
+      : a.potential_score - b.potential_score;
+  };
+
 export type OutreachTask = { label: string; urgent: boolean };
 
 /** Refused, and has not written again since. These sit apart, below everything else. */

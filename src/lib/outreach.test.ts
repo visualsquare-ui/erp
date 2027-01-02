@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  byPotential,
   EMPTY_OUTREACH_STATS,
   getFollowUp,
   getLastActivity,
@@ -55,6 +56,21 @@ describe("potential score", () => {
   it("refuses everything else", () => {
     for (const value of ["0", "11", "-1", "7.5", "07", " 7", "1e1", "일곱", null, undefined, 7])
       expect(parsePotentialScore(value)).toBeUndefined();
+  });
+
+  it("sorts both ways, keeps ties in order and leaves unscored firms last", () => {
+    const firms = [
+      { id: "a", potential_score: null },
+      { id: "b", potential_score: 2 },
+      { id: "c", potential_score: 10 },
+      { id: "d", potential_score: null },
+      { id: "e", potential_score: 9 },
+      { id: "f", potential_score: 10 },
+    ];
+    const ids = (order: "high" | "low") =>
+      firms.toSorted(byPotential(order)).map(({ id }) => id).join("");
+    expect(ids("high")).toBe("cfebad");
+    expect(ids("low")).toBe("becfad");
   });
 
   it("is not sent when a firm is registered again", () => {
